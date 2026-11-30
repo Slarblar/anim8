@@ -43,6 +43,7 @@ type PendingFile = {
   file: File;
   status: 'queued' | 'uploading' | 'uploaded' | 'failed';
   url?: string;
+  previewUrl?: string;
   error?: string;
 };
 
@@ -91,6 +92,45 @@ function operationId(): string {
   return `op_${crypto.randomUUID()}`;
 }
 
+function isImageFile(file: { name: string; type: string }): boolean {
+  return file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(file.name);
+}
+
+function imageExtension(file: File): string {
+  if (file.type.includes('jpeg')) return 'jpg';
+  if (file.type.includes('webp')) return 'webp';
+  if (file.type.includes('gif')) return 'gif';
+  if (file.type.includes('avif')) return 'avif';
+  const match = file.name.match(/\.(png|jpe?g|gif|webp|avif|bmp)$/i);
+  return match ? match[1].toLowerCase().replace('jpeg', 'jpg') : 'png';
+}
+
+/** Clipboard screenshots often arrive as "image.png". Give each one a readable name. */
+function namePastedImage(file: File, index: number, alreadyQueued: number): File {
+  const type = file.type.startsWith('image/') ? file.type : `image/${imageExtension(file) === 'jpg' ? 'jpeg' : imageExtension(file)}`;
+  const generic = !file.name || /^(image|blob|screenshot)(\s*\(\d+\))?(\.\w+)?$/i.test(file.name);
+  if (!generic) return file.type ? file : new File([file], file.name, { type });
+  const number = alreadyQueued + index + 1;
+  const name = number === 1 ? `Pasted image.${imageExtension(file)}` : `Pasted image ${number}.${imageExtension(file)}`;
+  return new File([file], name, { type, lastModified: file.lastModified || Date.now() });
+}
+
+function clipboardImageFiles(data: DataTransfer | null, alreadyQueued: number): File[] {
+  if (!data) return [];
+  const fromItems = Array.from(data.items)
+    .filter((item) => item.kind === 'file')
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file));
+  const candidates = fromItems.length ? fromItems : Array.from(data.files);
+  return candidates
+    .filter((file) => file.size > 0 && isImageFile(file))
+    .map((file, index) => namePastedImage(file, index, alreadyQueued));
+}
+
+function releasePreview(item: PendingFile) {
+  if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+}
+
 function fileStatusLabel(status: PendingFile['status']): string {
   switch (status) {
     case 'queued':
@@ -119,6 +159,8 @@ export function ConversationalBriefBuilder({
   const [integrations, setIntegrations] = useState<IntegrationStatus | null>(null);
   const [composer, setComposer] = useState('');
   const [files, setFiles] = useState<PendingFile[]>([]);
+  const filesRef = useRef<PendingFile[]>([]);
+  filesRef.current = files;
   const [busy, setBusy] = useState<string | null>('Loading your saved brief');
   const [error, setError] = useState<string | null>(null);
   const [pane, setPane] = useState<'chat' | 'brief'>('chat');
@@ -174,6 +216,12 @@ export function ConversationalBriefBuilder({
     // Keys are stable for this mounted client route.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, loadAttempt]);
+
+  useEffect(() => {
+    return () => {
+      filesRef.current.forEach(releasePreview);
+    };
+  }, []);
 
   useEffect(() => {
     if (restored) window.localStorage.setItem(composerStorageKey, composer);
@@ -265,7 +313,8 @@ export function ConversationalBriefBuilder({
   function queueFiles(selected: File[]) {
     setError(null);
     const next = selected.filter((file) => file.size > 0);
-    if (files.length + next.length > MAX_FILES) {
+    const current = filesRef.current;
+    if (current.length + next.length > MAX_FILES) {
       setError('Five files is the maximum for one request.');
       return;
     }
@@ -273,7 +322,7 @@ export function ConversationalBriefBuilder({
       setError('Each file must be 50 MB or smaller.');
       return;
     }
-    const total = [...files.map((item) => item.file), ...next].reduce(
+    const total = [...current.map((item) => item.file), ...next].reduce(
       (sum, file) => sum + file.size,
       0
     );
@@ -281,14 +330,53 @@ export function ConversationalBriefBuilder({
       setError('Attachments must be 50 MB or less altogether. Use your Drive folder for larger files.');
       return;
     }
-    setFiles((current) => [
-      ...current,
-      ...next.map((file) => ({
-        id: `file_${crypto.randomUUID()}`,
-        file,
-        status: 'queued' as const,
-      })),
-    ]);
+    const queued = next.map((file) => ({
+      id: `file_${crypto.randomUUID()}`,
+      file,
+      status: 'queued' as const,
+      previewUrl: isImageFile(file) ? URL.createObjectURL(file) : undefined,
+    }));
+    filesRef.current = [...current, ...queued];
+    setFiles(filesRef.current);
+  }
+
+  function dropFiles(id?: string) {
+    const removed = id ? filesRef.current.filter((file) => file.id === id) : filesRef.current;
+    removed.forEach(releasePreview);
+    const next = id ? filesRef.current.filter((file) => file.id !== id) : [];
+    filesRef.current = next;
+    setFiles(next);
+  }
+
+  function onChatPaste(event: React.ClipboardEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (target instanceof HTMLElement) {
+      const field = target.closest('input, textarea, select, [contenteditable="true"]');
+      if (field && field !== inputRef.current) return;
+    }
+    const images = clipboardImageFiles(event.clipboardData, filesRef.current.length);
+    if (!images.length) return;
+    event.preventDefault();
+    if (!integrations?.uploadsConfigured) {
+      setError('Image uploads are unavailable here. Paste a reference link in your message.');
+      return;
+    }
+    if (!readyToType || busy) return;
+    queueFiles(images);
+    const text = event.clipboardData.getData('text/plain').trim();
+    if (text) {
+      const field = inputRef.current;
+      setComposer((current) => {
+        if (!field || document.activeElement !== field) {
+          return (current.trim() ? `${current.trim()}\n${text}` : text).slice(0, 12000);
+        }
+        const start = field.selectionStart ?? current.length;
+        const end = field.selectionEnd ?? current.length;
+        return (current.slice(0, start) + text + current.slice(end)).slice(0, 12000);
+      });
+    }
+    setToolsOpen(false);
+    inputRef.current?.focus();
   }
 
   async function uploadQueuedFiles(): Promise<Array<{ name: string; url: string; role: 'reference' }>> {
@@ -344,7 +432,7 @@ export function ConversationalBriefBuilder({
       });
       if (!retry) {
         setComposer('');
-        setFiles([]);
+        dropFiles();
         window.localStorage.removeItem(composerStorageKey);
       }
       if (data.stale) setError('Your brief was edited during this reply. Check the latest draft.');
@@ -353,7 +441,7 @@ export function ConversationalBriefBuilder({
       const latest = await reloadDraft();
       if (!retry && latest?.messages.some(message => message.operationId === opId)) {
         setComposer('');
-        setFiles([]);
+        dropFiles();
       }
     } finally {
       setPendingText('');
@@ -411,7 +499,7 @@ export function ConversationalBriefBuilder({
   const home = returnHref ?? `/clients/${slug}`;
 
   return <ClientPortalShell slug={slug} backHref={home} backLabel={returnLabel ?? 'Workspace'} session workspace>
-    <div className="room-chat">
+    <div className="room-chat" onPaste={onChatPaste}>
       <header className="room-chat-head">
         <div><p className="room-kicker">{displayName}</p><h1>Project chat</h1></div>
         <button type="button" className="room-view" disabled={!draft} aria-pressed={pane === 'brief'} onClick={() => setPane(pane === 'chat' ? 'brief' : 'chat')}>
@@ -442,7 +530,11 @@ export function ConversationalBriefBuilder({
             {draft?.messages.map(message => <article key={message.id} className={message.role === 'client' ? 'room-message mine' : 'room-message'}>
               <strong>{message.role === 'client' ? 'You' : 'Anim-8 AI'}</strong>
               <p>{message.text || 'Shared a reference'}</p>
-              {message.attachmentIds.length > 0 && <small>{message.attachmentIds.length} attached</small>}
+              {message.attachmentIds.length > 0 && <div className="room-message-images">{message.attachmentIds.map((id) => {
+                const attachment = draft.brief.attachments.find((item) => item.id === id);
+                if (!attachment || !isImageFile({ name: attachment.name, type: '' })) return null;
+                return <a key={id} href={attachment.url} target="_blank" rel="noreferrer"><img src={attachment.url} alt={attachment.name} /></a>;
+              })}<small>{message.attachmentIds.length} attached</small></div>}
               {message.status === 'failed' && message.operationId && <button disabled={!!busy || !readyToType} onClick={() => void sendMessage({ id:message.operationId!, text:message.text })}>Retry reply</button>}
             </article>)}
             {pendingText && <article className="room-message mine"><strong>You</strong><p>{pendingText}</p></article>}
@@ -456,17 +548,17 @@ export function ConversationalBriefBuilder({
             <button type="button" disabled={!integrations?.uploadsConfigured || !!busy} onClick={() => fileInputRef.current?.click()}><FiPaperclip aria-hidden />Attach files</button>
             {recentPieces.length > 0 && <button type="button" aria-expanded={inspirationOpen} onClick={() => setInspirationOpen(!inspirationOpen)}>Studio references</button>}
             {driveFolderUrl && <a href={driveFolderUrl} target="_blank" rel="noopener noreferrer">Drive folder</a>}
-            <small>{integrations?.uploadsConfigured ? 'Up to 5 files, 50 MB total.' : 'Paste a reference link in your message.'}</small>
+            <small>{integrations?.uploadsConfigured ? 'Paste an image, or attach up to 5 files, 50 MB total.' : 'Paste a reference link in your message.'}</small>
             {inspirationOpen && <div className="room-inspo">{recentPieces.map(piece => <button key={piece.id} onClick={() => {
               setComposer(current => [current.trim(), `I like ${piece.title} as a visual reference.`].filter(Boolean).join('\n'));
               setInspirationOpen(false); setToolsOpen(false); inputRef.current?.focus();
             }}>{piece.imageUrl && <img src={piece.imageUrl} alt="" />}{piece.title}</button>)}</div>}
           </div>}
-          {files.length > 0 && <div className="room-files">{files.map(item => <button key={item.id} disabled={!!busy} aria-label={`Remove ${item.file.name}`} onClick={() => setFiles(list => list.filter(file => file.id !== item.id))}>{item.file.name} · {fileStatusLabel(item.status)} <FiX aria-hidden /></button>)}</div>}
+          {files.length > 0 && <div className="room-files">{files.map(item => <button key={item.id} disabled={!!busy} aria-label={`Remove ${item.file.name}`} onClick={() => dropFiles(item.id)}>{item.previewUrl && <img src={item.previewUrl} alt="" />}{item.file.name} · {fileStatusLabel(item.status)} <FiX aria-hidden /></button>)}</div>}
           <input ref={fileInputRef} type="file" multiple hidden onChange={e => { queueFiles(Array.from(e.target.files ?? [])); e.target.value=''; setToolsOpen(false); }} />
           <form className="room-composer" onSubmit={e => { e.preventDefault(); if (canSend) void sendMessage(); }}>
             <button type="button" className="room-add" aria-label="Message tools" aria-expanded={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}>{toolsOpen ? <FiX/> : <FiPlus/>}</button>
-            <textarea ref={inputRef} rows={1} maxLength={12000} aria-label="Message the brief assistant" placeholder="Message the studio assistant…" value={composer} disabled={!readyToType || !!busy}
+            <textarea ref={inputRef} rows={1} maxLength={12000} aria-label="Message the brief assistant" placeholder={integrations?.uploadsConfigured ? 'Message the studio assistant, or paste an image…' : 'Message the studio assistant…'} value={composer} disabled={!readyToType || !!busy}
               onChange={e => setComposer(e.target.value)}
               onCompositionStart={() => { composingRef.current=true; }} onCompositionEnd={() => { composingRef.current=false; }}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && window.matchMedia('(hover:hover) and (pointer:fine)').matches) { e.preventDefault(); if (canSend) void sendMessage(); } }} />

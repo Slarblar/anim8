@@ -85,6 +85,11 @@
 .room-send:disabled,.room-confirm:disabled,.room-toolbox button:disabled { opacity:.45; }
 .room-toolbox,.room-files { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; padding:.7rem 0; max-height:24dvh; overflow:auto; }
 .room-toolbox small,.room-files button { color:var(--room-muted); }
+.room-files button img { width:1.7rem; height:1.7rem; object-fit:cover; border-radius:.4rem; }
+.room-message-images { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; margin-top:.55rem; }
+.room-message-images a { display:block; }
+.room-message-images img { width:7.5rem; height:7.5rem; object-fit:cover; border-radius:.7rem; }
+.room-message-images small { width:100%; }
 .room-inspo { width:100%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; }
 .room-inspo button { display:block; overflow:hidden; border-radius:.6rem; font-size:.8rem; } .room-inspo img { aspect-ratio:16/9; width:100%; object-fit:cover; }
 .room-error,.room-offline { font-size:.91rem; color:#f0d8af; } .room-error { padding:.35rem .5rem; background:#322d27; }

@@ -52,8 +52,9 @@ export default function Home() {
           </h1>
           <div>
             <p>
-              Anim-8 is an independent creative studio. We design, animate and
-              finish films for brands and agencies.
+              Anim-8 is an independent creative and IP studio. We partner with
+              brands and creators to design, edit, animate, and scale
+              culture-first campaigns.
             </p>
             <div className="s-intro-links">
               <a className="s-link" href="#work">
@@ -61,7 +62,7 @@ export default function Home() {
               </a>
               <FilmButton
                 id={reelId}
-                label="Watch film"
+                label="Our Reel"
                 title="Anim-8 in motion"
               />
             </div>

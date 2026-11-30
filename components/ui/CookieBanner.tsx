@@ -43,7 +43,7 @@ export function CookieBanner() {
     </aside>
   }
 
-  const isPublicStudio = pathname === '/' || pathname === '/contact' ||
+  const isPublicStudio = pathname === '/' || pathname === '/contact' || pathname === '/careers' ||
     /^\/(work|capabilities|studio)(\/|$)/.test(pathname)
   if (isPublicStudio) {
     return (

@@ -2,8 +2,8 @@ export type Lang = 'en' | 'vn'
 
 export const t = {
   en: {
-    heroLabel: 'Careers · 2026',
-    heroHeadline: ["WE'RE HIRING", 'CREATIVES.'],
+    heroLabel: 'Careers · 2027',
+    heroHeadline: ["We're hiring", 'creatives'],
     metaItems: [
       { label: 'Studio', value: 'Anim-8' },
       { label: 'Location', value: 'District 3, Ho Chi Minh City' },
@@ -23,7 +23,7 @@ export const t = {
     // ── ROLE 1 ─────────────────────────────────────────────
     designer: {
       tag: 'Full-Time',
-      title: 'DESIGNER',
+      title: 'Designer',
       comp: 'VND 10–25M / month · + Performance Bonuses',
       badge: 'Brand Identity\n& Visual Systems',
       overview: {
@@ -58,7 +58,7 @@ export const t = {
     // ── ROLE 2 ─────────────────────────────────────────────
     intern: {
       tag: 'Part-Time / Full-Time Internship',
-      title: 'DESIGN INTERN',
+      title: 'Design intern',
       comp: 'Stipend + Project-Based Bonus · Flexible Schedule',
       badge: 'Branding\n& Craft',
       about: {
@@ -88,7 +88,7 @@ export const t = {
     // ── ROLE 3 ─────────────────────────────────────────────
     modeler: {
       tag: 'Full-Time',
-      title: '3D MODELER / GENERALIST',
+      title: '3D modeler / generalist',
       comp: '$700–$1,200 USD / month · + Bonus',
       badge: 'Materials\nSpecialist',
       overview: {
@@ -158,7 +158,7 @@ export const t = {
     // ── ROLE 4 ─────────────────────────────────────────────
     animator: {
       tag: 'Full-Time',
-      title: 'SENIOR ANIMATOR',
+      title: 'Senior animator',
       comp: '$900–$1,600 USD / month · + Bonus',
       badge: 'Character\nAnimation',
       overview: {
@@ -227,7 +227,7 @@ export const t = {
     // ── ROLE 5 ─────────────────────────────────────────────
     storyboard: {
       tag: 'Full-Time',
-      title: 'STORYBOARD & CONCEPT ARTIST',
+      title: 'Storyboard & concept artist',
       comp: 'VND 15–25M / month · Based on Experience & Portfolio',
       badge: 'Visual\nStorytelling',
       overview: {
@@ -270,7 +270,7 @@ export const t = {
     // ── ROLE 6 ─────────────────────────────────────────────
     video: {
       tag: 'Mid-Level · Senior — Full-Time',
-      title: 'VIDEO EDITOR',
+      title: 'Video editor',
       comp: 'Based on Level & Experience',
       badge: 'Post-Production',
       overview: {
@@ -313,7 +313,7 @@ export const t = {
 
     // ── ABOUT ──────────────────────────────────────────────
     about: {
-      sectionTitle: 'ABOUT ANIM-8',
+      sectionTitle: 'About Anim-8',
       studioInfo: {
         label: 'Studio Info',
         items: [
@@ -346,7 +346,7 @@ export const t = {
     // ── CTA ────────────────────────────────────────────────
     cta: {
       label: 'Ready to Apply?',
-      headline: ["LET'S MAKE", 'SOMETHING GREAT.'],
+      headline: ["Let's make", 'something great'],
       sub: 'Send your portfolio and CV to the Anim-8 team. We review every application personally.',
       button: 'Send Your CV & Portfolio',
     },
@@ -356,8 +356,8 @@ export const t = {
   // VIETNAMESE
   // ════════════════════════════════════════════════════════
   vn: {
-    heroLabel: 'Tuyển Dụng · 2026',
-    heroHeadline: ['CHÚNG TÔI', 'ĐANG TUYỂN DỤNG.'],
+    heroLabel: 'Tuyển Dụng · 2027',
+    heroHeadline: ['Chúng tôi', 'đang tuyển dụng'],
     metaItems: [
       { label: 'Xưởng Phim', value: 'Anim-8' },
       { label: 'Địa Chỉ', value: 'Quận 3, TP. Hồ Chí Minh' },
@@ -377,7 +377,7 @@ export const t = {
     // ── ROLE 1 ─────────────────────────────────────────────
     designer: {
       tag: 'Toàn Thời Gian',
-      title: 'DESIGNER',
+      title: 'Designer',
       comp: '10–25 triệu VNĐ / tháng · + Thưởng Hiệu Suất',
       badge: 'Nhận Diện Thương Hiệu\n& Hệ Thống Hình Ảnh',
       overview: {
@@ -412,7 +412,7 @@ export const t = {
     // ── ROLE 2 ─────────────────────────────────────────────
     intern: {
       tag: 'Thực Tập Bán / Toàn Thời Gian',
-      title: 'DESIGN INTERN',
+      title: 'Design intern',
       comp: 'Phụ Cấp + Thưởng Theo Dự Án · Lịch Linh Hoạt',
       badge: 'Thương Hiệu\n& Kỹ Năng',
       about: {
@@ -442,7 +442,7 @@ export const t = {
     // ── ROLE 3 ─────────────────────────────────────────────
     modeler: {
       tag: 'Toàn Thời Gian',
-      title: '3D MODELER / GENERALIST',
+      title: '3D modeler / generalist',
       comp: '$700–$1.200 USD / tháng · + Thưởng',
       badge: 'Chuyên Gia\nVật Liệu',
       overview: {
@@ -512,7 +512,7 @@ export const t = {
     // ── ROLE 4 ─────────────────────────────────────────────
     animator: {
       tag: 'Toàn Thời Gian',
-      title: 'SENIOR ANIMATOR',
+      title: 'Senior animator',
       comp: '$900–$1,600 USD / tháng · + Thưởng',
       badge: 'Hoạt Hình\nNhân Vật',
       overview: {
@@ -581,7 +581,7 @@ export const t = {
     // ── ROLE 5 ─────────────────────────────────────────────
     storyboard: {
       tag: 'Toàn Thời Gian',
-      title: 'STORYBOARD & CONCEPT ARTIST',
+      title: 'Storyboard & concept artist',
       comp: '15–25 triệu VNĐ / tháng · Dựa Trên Kinh Nghiệm & Portfolio',
       badge: 'Kể Chuyện\nBằng Hình Ảnh',
       overview: {
@@ -624,7 +624,7 @@ export const t = {
     // ── ROLE 6 ─────────────────────────────────────────────
     video: {
       tag: 'Middle · Senior — Toàn Thời Gian',
-      title: 'VIDEO EDITOR',
+      title: 'Video editor',
       comp: 'Theo Cấp Độ & Kinh Nghiệm',
       badge: 'Hậu Kỳ',
       overview: {
@@ -667,7 +667,7 @@ export const t = {
 
     // ── ABOUT ──────────────────────────────────────────────
     about: {
-      sectionTitle: 'VỀ ANIM-8',
+      sectionTitle: 'Về Anim-8',
       studioInfo: {
         label: 'Thông Tin Xưởng Phim',
         items: [
@@ -699,7 +699,7 @@ export const t = {
     // ── CTA ────────────────────────────────────────────────
     cta: {
       label: 'Sẵn Sàng Ứng Tuyển?',
-      headline: ['HÃY CÙNG TẠO RA', 'ĐIỀU TUYỆT VỜI.'],
+      headline: ['Hãy cùng tạo ra', 'điều tuyệt vời'],
       sub: 'Gửi portfolio và CV của bạn cho đội ngũ Anim-8. Chúng tôi xem xét mọi đơn ứng tuyển một cách cá nhân.',
       button: 'Gửi CV & Portfolio',
     },

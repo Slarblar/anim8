@@ -1,5 +1,6 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { NextRequest, NextResponse } from 'next/server';
+import { clientBlobToken } from '@/lib/blob-credentials';
 import { getClientBySlug, getClientPortalRedirect } from '@/lib/client-registry';
 
 export const maxDuration = 60;
@@ -10,8 +11,7 @@ const UPLOADS_UNAVAILABLE =
   'File uploads are temporarily unavailable. Submit without attachments, or add files in your Drive folder.';
 
 function readWriteToken(): string | undefined {
-  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  return token || undefined;
+  return clientBlobToken();
 }
 
 async function resolveClient(req: NextRequest, slug: string) {

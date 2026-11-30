@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { clientBlobToken } from '@/lib/blob-credentials';
 import {
   briefPatchSchema,
   canSubmitForTeamReview,
@@ -121,7 +122,7 @@ function integrationStatus() {
     asanaConfigured: Boolean(
       process.env.ASANA_ACCESS_TOKEN?.trim() || process.env.ASANA_PAT?.trim()
     ),
-    uploadsConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()),
+    uploadsConfigured: Boolean(clientBlobToken()),
   };
 }
 

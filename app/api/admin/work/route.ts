@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/auth-guards';
 import { parseWorkInput } from '@/lib/work-bank';
-import { createWorkPiece, listWorkPieces } from '@/lib/work-bank-store';
+import { createWorkPiece, readWorkBank, WorkBankConflict } from '@/lib/work-bank-store';
 
 export async function GET() {
   const admin = await requireAdminSession();
   if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const pieces = await listWorkPieces();
-  return NextResponse.json({ pieces });
+  try {
+    const { pieces, hidden } = await readWorkBank();
+    pieces.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    return NextResponse.json({ pieces, hidden }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch {
+    return NextResponse.json({ error: 'Could not load the work bank.' }, { status: 503 });
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -29,6 +34,7 @@ export async function POST(req: NextRequest) {
     const piece = await createWorkPiece(parsed);
     return NextResponse.json({ piece });
   } catch (err) {
+    if (err instanceof WorkBankConflict) return NextResponse.json({ error: err.message }, { status: 409 });
     console.error('Work bank create failed', err);
     return NextResponse.json({ error: 'Could not save that piece.' }, { status: 500 });
   }

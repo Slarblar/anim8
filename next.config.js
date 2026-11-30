@@ -14,8 +14,8 @@ const nextConfig = {
         permanent: false,
       },
       {
-        source: '/contact',
-        destination: '/contact/index.html',
+        source: '/contact/index.html',
+        destination: '/contact',
         permanent: false,
       },
       {

@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import type { FrameReviewLink } from '@/lib/frame-review-links';
+import { FrameReviewLinksEditor } from './FrameReviewLinksEditor';
 import { useCallback, useEffect, useState } from 'react';
 import type { ClientRecord } from '@/lib/client-registry';
 import { CLIENT_ENGAGEMENTS, type ClientEngagementId } from '@/lib/creative-session';
@@ -367,6 +369,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
   const [slug, setSlug] = useState('');
   const [engagement, setEngagement] = useState<ClientEngagementId>('new');
   const [driveFolderUrl, setDriveFolderUrl] = useState('');
+  const [frameLinks, setFrameLinks] = useState<FrameReviewLink[]>([]);
   const [options, setOptions] = useState<AsanaOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [fieldOptionGid, setFieldOptionGid] = useState('');
@@ -398,6 +401,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
     setSlug('');
     setEngagement('new');
     setDriveFolderUrl('');
+    setFrameLinks([]);
     setFieldOptionGid('');
     setNewOptionName('');
     setError(null);
@@ -419,6 +423,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
             slug: slug || undefined,
             engagement,
             driveFolderUrl: driveFolderUrl || undefined,
+            frameReviewLinks: frameLinks,
             fieldOptionGid: fieldOptionGid || undefined,
             fieldOptionName: fieldOptionGid ? undefined : newOptionName,
           }),
@@ -438,7 +443,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
         setSubmitting(false);
       }
     },
-    [displayName, contactEmail, slug, engagement, driveFolderUrl, fieldOptionGid, newOptionName, onCreated, resetForm]
+    [displayName, contactEmail, slug, engagement, driveFolderUrl, frameLinks, fieldOptionGid, newOptionName, onCreated, resetForm]
   );
 
   return (
@@ -581,6 +586,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
             ) : null}
           </div>
 
+          {open && <FrameReviewLinksEditor links={frameLinks} onChange={setFrameLinks} disabled={submitting} />}
           {error ? <p className={adminAlertError}>{error}</p> : null}
 
           <button type="submit" className={adminBtnPrimary} disabled={submitting}>
@@ -599,6 +605,7 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
   const [linksLoading, setLinksLoading] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [newSlug, setNewSlug] = useState(client.slug);
+  const [reviewEdit, setReviewEdit] = useState<{ links: FrameReviewLink[]; previous: FrameReviewLink[] } | null>(null);
   const [editingDrive, setEditingDrive] = useState(false);
   const [driveFolderUrl, setDriveFolderUrl] = useState(client.driveFolderUrl ?? '');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -829,6 +836,21 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
           </button>
         </div>
       ) : null}
+
+      <div className="border-t border-white/10 pt-3">
+        {reviewEdit ? <div className="space-y-3">
+          <FrameReviewLinksEditor links={reviewEdit.links} onChange={(links) => setReviewEdit({ ...reviewEdit, links })} disabled={loading} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={adminBtnPrimary} disabled={loading} onClick={async () => {
+              if (await runAction({ action: 'setFrameReviewLinks', ...reviewEdit })) setReviewEdit(null);
+            }}>{loading ? 'Saving…' : 'Save review links'}</button>
+            <button type="button" className={adminBtnSecondary} disabled={loading} onClick={() => setReviewEdit(null)}>Cancel</button>
+          </div>
+        </div> : <button type="button" className={adminBtnSecondary} onClick={() => {
+          const links = client.frameReviewLinks ?? [];
+          setReviewEdit({ links, previous: links });
+        }}>Manage Frame.io links ({client.frameReviewLinks?.length ?? 0})</button>}
+      </div>
 
       {editingDrive ? (
         <div className="space-y-2">

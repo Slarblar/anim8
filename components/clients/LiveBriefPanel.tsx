@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   OUTPUT_KINDS,
   canSubmitForTeamReview,
   deliverySpecKeysFor,
   deliverySpecLabel,
   outputKindLabel,
-  productionReadiness,
   type BriefPatch,
   type Deliverable,
   type DeliverySpecKey,
@@ -22,8 +21,7 @@ type Props = {
   draft: ConversationDraft;
   busy: boolean;
   onEdit: (patch: BriefPatch) => Promise<void>;
-  onReview: () => Promise<void>;
-  onApprove: () => Promise<void>;
+  canSendToTeam: boolean;
   onSubmit: () => Promise<void>;
 };
 
@@ -451,26 +449,11 @@ function DeliverableEditor({
   );
 }
 
-function stageFor(draft: ConversationDraft): 0 | 1 | 2 | 3 {
-  if (draft.sync.status === 'confirmed') return 3;
-  if (draft.approvedVersion === draft.brief.version) return 2;
-  if (draft.reviewedAt) return 1;
-  return 0;
-}
-
-const STAGE_COPY = [
-  'Describe the work. The brief updates as you go.',
-  'Read this version, then approve it.',
-  'Approved. Send it when it looks right.',
-  'The team has this request.',
-] as const;
-
-export function LiveBriefPanel({ draft, busy, onEdit, onReview, onApprove, onSubmit }: Props) {
+export function LiveBriefPanel({ draft, busy, canSendToTeam, onEdit, onSubmit }: Props) {
   const { brief } = draft;
-  const readiness = useMemo(() => productionReadiness(brief), [brief]);
-  const approved = draft.approvedVersion === brief.version;
+  const [editing, setEditing] = useState(false);
   const canReview = canSubmitForTeamReview(brief);
-  const stage = stageFor(draft);
+
   const openItems = brief.openItems.filter((item) => item.status === 'open' || item.status === 'delegated');
 
   return (
@@ -479,23 +462,25 @@ export function LiveBriefPanel({ draft, busy, onEdit, onReview, onApprove, onSub
         <div>
           <div className="flex items-center justify-between gap-3">
             <h2 id="live-brief-heading" tabIndex={-1} className="text-lg font-black uppercase tracking-tight text-white outline-none sm:text-xl">
-              Live brief
+              Your brief
             </h2>
-            <span className="rounded-full border border-white/15 px-2.5 py-1 text-xs font-semibold text-white/70">
-              Version {brief.version}
-            </span>
           </div>
-          <div className="mt-3 flex gap-1" aria-hidden>
-            {[0, 1, 2, 3].map((step) => (
-              <span
-                key={step}
-                className={`h-1.5 flex-1 rounded-full ${step <= stage ? 'bg-brand-lime' : 'bg-white/10'}`}
-              />
-            ))}
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-white/65">{STAGE_COPY[stage]}</p>
+          <p className="mt-2 text-sm text-white/65">Check the goal and deliverables. You can edit them here or return to the chat.</p>
         </div>
 
+        {!editing && <div className="room-summary">
+          <h3>{brief.title.value || 'Untitled request'}</h3>
+          <p>{brief.objective.value || 'Describe what you want to achieve in the chat, or edit the details below.'}</p>
+          {brief.deliverables.length > 0 && <section><h4>Deliverables</h4><ul>{brief.deliverables.map(item =>
+            <li key={item.id}><strong>{item.quantity.value ? `${item.quantity.value} × ` : ''}{item.title.value || item.assetKind}</strong>
+              {item.description.value && <p>{item.description.value}</p>}
+              {item.variants.map(v => <small key={v.id}>{[v.label, v.format.value, ...Object.values(v.specifications).map(s => s?.value)].filter(Boolean).join(' · ')}</small>)}
+            </li>)}</ul></section>}
+          {brief.requestedDelivery.value && <p><strong>Requested date</strong> {brief.requestedDelivery.value.date}</p>}
+          {brief.references.length + brief.attachments.length > 0 && <p>{brief.references.length + brief.attachments.length} linked or attached references</p>}
+        </div>}
+        <button type="button" className="room-view" aria-expanded={editing} disabled={busy} onClick={() => setEditing(!editing)}>{editing ? 'Done editing' : 'Edit details'}</button>
+        {editing && <>
         <label className="block">
           <span className={labelClass}>Project title</span>
           <EditableText
@@ -530,7 +515,7 @@ export function LiveBriefPanel({ draft, busy, onEdit, onReview, onApprove, onSub
               <DeliverableEditor
                 key={deliverable.id}
                 deliverable={deliverable}
-                defaultOpen={index === 0}
+                defaultOpen={false}
                 onEdit={onEdit}
               />
             ))
@@ -612,6 +597,7 @@ export function LiveBriefPanel({ draft, busy, onEdit, onReview, onApprove, onSub
           />
         </label>
 
+        </>}
         {openItems.length ? (
           <section aria-label="Open items">
             <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-white/55">
@@ -649,59 +635,10 @@ export function LiveBriefPanel({ draft, busy, onEdit, onReview, onApprove, onSub
       </div>
 
       <div className="shrink-0 border-t border-white/10 bg-[#0c0d14]/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
-        {draft.sync.status === 'confirmed' ? (
-          <div className="rounded-2xl border border-brand-lime/30 bg-brand-lime/10 px-3.5 py-3 text-sm text-brand-lime" role="status">
-            <p className="font-semibold text-white">Request received</p>
-            <p className="mt-1 text-white/70">Reference {draft.sync.submissionId}</p>
-            {draft.sync.permalinkUrl ? (
-              <a
-                href={draft.sync.permalinkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-lime underline"
-              >
-                View request
-              </a>
-            ) : null}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {!approved ? (
-              <>
-                <button
-                  type="button"
-                  className={`${quietButton} w-full`}
-                  disabled={busy || !canReview}
-                  onClick={() => void onReview()}
-                >
-                  Review brief
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-brand-cyan/50 bg-brand-cyan px-4 text-sm font-bold text-white shadow-[0_4px_20px_rgba(56,194,214,0.28)] transition hover:brightness-110 focus-lime disabled:opacity-40"
-                  disabled={busy || !canReview || !draft.reviewedAt}
-                  onClick={() => void onApprove()}
-                >
-                  Approve this version
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-brand-cyan/50 bg-brand-cyan px-4 text-sm font-bold text-white shadow-[0_4px_20px_rgba(56,194,214,0.28)] transition hover:brightness-110 focus-lime disabled:opacity-40"
-                disabled={busy}
-                onClick={() => void onSubmit()}
-              >
-                {readiness.ready ? 'Send request' : 'Send for team review'}
-              </button>
-            )}
-            {!canReview ? (
-              <p className="text-sm leading-relaxed text-white/50">
-                Add the work or the objective before sending this to the team.
-              </p>
-            ) : null}
-          </div>
-        )}
+        <button type="button" className="room-confirm" disabled={busy || !canReview || !canSendToTeam || draft.sync.status === 'unknown' || draft.sync.status === 'pending'}
+          onClick={() => void onSubmit()}>{busy ? 'Saving…' : 'Approve & send to Anim-8'}</button>
+        {!canSendToTeam ? <p className="room-send-note">Sending to the studio is unavailable here. Your draft stays saved.</p> :
+          !canReview && <p className="room-send-note">Add a goal or describe a deliverable to send your request.</p>}
       </div>
     </div>
   );

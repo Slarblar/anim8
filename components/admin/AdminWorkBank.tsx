@@ -1,5 +1,8 @@
 'use client';
 
+import { GLOBE_PORTFOLIO_ITEMS } from '@/lib/globe-portfolio-items';
+import { projects } from '@/lib/studio-content';
+import { projectSlug } from '@/lib/published-portfolio';
 import { put } from '@vercel/blob/client';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -17,6 +20,8 @@ import {
   adminSectionTitle,
 } from './admin-ui';
 import {
+  DEFAULT_PLACEMENT,
+  type WorkPlacement,
   WORK_TAGS,
   pieceCaption,
   pieceStill,
@@ -36,6 +41,8 @@ type Draft = {
   tags: WorkTag[];
   stat: string;
   file: File | null;
+  placement: WorkPlacement;
+  updatedAt?: string;
 };
 
 const EMPTY: Draft = {
@@ -48,6 +55,7 @@ const EMPTY: Draft = {
   tags: [],
   stat: '',
   file: null,
+  placement: DEFAULT_PLACEMENT,
 };
 
 function safePathname(fileName: string): string {
@@ -79,8 +87,11 @@ async function uploadStill(file: File): Promise<string> {
 
 export function AdminWorkBank() {
   const [pieces, setPieces] = useState<WorkPiece[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [savingCard, setSavingCard] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [loading, setLoading] = useState(true);
+  const [bankLoaded, setBankLoaded] = useState(false);
   const [busy, setBusy] = useState<'convert' | 'save' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -91,10 +102,12 @@ export function AdminWorkBank() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/work');
-      const data = (await res.json().catch(() => ({}))) as { pieces?: WorkPiece[]; error?: string };
+      const res = await fetch('/api/admin/work', { cache: 'no-store' });
+      const data = (await res.json().catch(() => ({}))) as { pieces?: WorkPiece[]; hidden?: string[]; error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Could not load the work bank.');
       setPieces(Array.isArray(data.pieces) ? data.pieces : []);
+      setHidden(data.hidden || []);
+      setBankLoaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the work bank.');
     } finally {
@@ -128,6 +141,8 @@ export function AdminWorkBank() {
       gumletUrl: piece.gumletUrl,
       tags: piece.tags,
       stat: piece.stat,
+      placement: piece.placement || DEFAULT_PLACEMENT,
+      updatedAt: piece.updatedAt,
       file: null,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -162,10 +177,11 @@ export function AdminWorkBank() {
         gumletUrl: draft.gumletUrl,
         tags: draft.tags,
         stat: draft.stat,
+        placement: draft.placement,
       };
       const res = await fetch(draft.id ? `/api/admin/work/${draft.id}` : '/api/admin/work', {
         method: draft.id ? 'PATCH' : 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(draft.updatedAt && { 'X-Work-Revision': draft.updatedAt }) },
         body: JSON.stringify(payload),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -186,7 +202,7 @@ export function AdminWorkBank() {
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/admin/work/${piece.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/admin/work/${piece.id}`, { method: 'DELETE', headers: { 'X-Work-Revision': piece.updatedAt || '' } });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Could not delete that piece.');
       if (draft.id === piece.id) setDraft(EMPTY);
@@ -197,6 +213,28 @@ export function AdminWorkBank() {
     }
   }
 
+  function place(update: Partial<WorkPlacement>) {
+    setDraft(current => ({ ...current, placement: { ...current.placement, ...update } }));
+  }
+
+  async function setCard(id: string, visible: boolean) {
+    setSavingCard(id);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/work/globe', { method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, visible }) });
+      if (!res.ok) throw new Error('Could not change globe visibility. Try again.');
+      setHidden(current => visible ? current.filter(key => key !== id) : [...new Set([...current, id])]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update the globe.');
+    } finally {
+      setSavingCard(null);
+    }
+  }
+
+  const parents = [...projects.map(p => ({ slug: p.slug, title: p.client + ' / ' + p.title })),
+    ...pieces.filter(p => p.id !== draft.id && p.placement?.portfolio === 'project')
+      .map(p => ({ slug: projectSlug(p.id), title: p.title }))];
   const still = previewUrl || pieceStill(draft);
 
   return (
@@ -204,13 +242,29 @@ export function AdminWorkBank() {
       <div>
         <h1 className={adminSectionTitle}>Work bank</h1>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          Upload stills and Gumlet links, then tag them. The brief builder pulls from this bank and fills inspiration
-          with work that matches the request.
+          Add stills or Gumlet films for the brief builder. Choose where each piece appears on the studio website.
         </p>
       </div>
 
       {error ? <p className={adminAlertError}>{error}</p> : null}
       {notice ? <p className={adminAlertSuccess}>{notice}</p> : null}
+
+      <section className={adminCard}>
+        <details>
+          <summary className="cursor-pointer font-bold text-white">Original globe cards</summary>
+          <p className={`${adminBody} my-3`}>Choose which original pieces appear on the homepage globe and in the 3D gallery.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {GLOBE_PORTFOLIO_ITEMS.map(card => (
+              <label key={card.id} className="flex items-center gap-2 rounded border border-white/10 p-3 text-sm text-white">
+                <input type="checkbox" className={adminCheckbox} checked={!hidden.includes(card.id)}
+                  disabled={loading || savingCard !== null || !bankLoaded}
+                  onChange={e => void setCard(card.id, e.target.checked)} />
+                {card.label} / {card.title}
+              </label>
+            ))}
+          </div>
+        </details>
+      </section>
 
       <section className={adminCard}>
         <h2 className="mb-4 text-sm font-black uppercase tracking-tight text-white">
@@ -335,6 +389,49 @@ export function AdminWorkBank() {
                 })}
               </div>
             </fieldset>
+            <fieldset className="grid gap-3 border-t border-white/10 pt-3">
+              <legend className={adminLabel}>Website publishing</legend>
+              <label className="flex items-center gap-2 text-sm text-white">
+                <input type="checkbox" className={adminCheckbox} checked={draft.placement.globe}
+                  onChange={e => place({ globe: e.target.checked })} /> Show on the globe
+              </label>
+              <label className={adminLabel}>Portfolio placement
+                <select className={adminInput} value={draft.placement.portfolio} onChange={e => place({ portfolio: e.target.value })}>
+                  <option value="">Off the portfolio</option>
+                  <option value="project">Create a standalone project</option>
+                  <optgroup label="Add to a project">
+                    {parents.map(p => <option key={p.slug} value={p.slug}>{p.title}</option>)}
+                  </optgroup>
+                  {draft.placement.portfolio && draft.placement.portfolio !== 'project' &&
+                    !parents.some(p => p.slug === draft.placement.portfolio) &&
+                    <option value={draft.placement.portfolio}>Previously linked project (unpublished)</option>}
+                </select>
+              </label>
+              {(draft.placement.globe || draft.placement.portfolio) && <>
+                <label className={adminLabel}>Public description
+                  <textarea className={adminInput} maxLength={2000} rows={3} value={draft.placement.description}
+                    onChange={e => place({ description: e.target.value })} />
+                </label>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className={adminLabel}>Source format
+                    <select className={adminInput} value={draft.placement.format}
+                      onChange={e => place({ format: e.target.value as WorkPlacement['format'] })}>
+                      <option value="landscape">Landscape (16:9)</option><option value="portrait">Portrait (9:16)</option>
+                    </select>
+                  </label>
+                  {draft.placement.portfolio === 'project' && <label className={adminLabel}>Portfolio category
+                    <select className={adminInput} value={draft.placement.category}
+                      onChange={e => place({ category: e.target.value as WorkPlacement['category'] })}>
+                      {['Design','Film','Animation'].map(c => <option key={c}>{c}</option>)}
+                    </select>
+                  </label>}
+                  <label className={adminLabel}>Display order (lowest first)
+                    <input type="number" className={adminInput} min={0} max={9999} value={draft.placement.order}
+                      onChange={e => place({ order: Number(e.target.value) })} />
+                  </label>
+                </div>
+              </>}
+            </fieldset>
             <div className="flex flex-wrap gap-2 pt-1">
               <button type="button" className={adminBtnPrimary} disabled={busy !== null} onClick={() => void save()}>
                 {busy === 'convert' ? 'Converting…' : busy === 'save' ? 'Saving…' : draft.id ? 'Save changes' : 'Add to bank'}
@@ -383,6 +480,12 @@ export function AdminWorkBank() {
                     <p className="mt-1 text-xs text-text-muted">{pieceCaption(piece) || 'No client or year'}</p>
                   </div>
                   <p className="text-[11px] text-text-muted">{piece.tags.map(workTagLabel).join(' · ')}</p>
+                  <p className="text-xs text-text-muted">{[
+                    piece.placement?.globe ? 'Globe' : '',
+                    piece.placement?.portfolio === 'project' ? 'Portfolio project' :
+                      piece.placement?.portfolio ? ('Project module · ' +
+                        (parents.find(p => p.slug === piece.placement?.portfolio)?.title || 'Unpublished project')) : '',
+                  ].filter(Boolean).join(' · ') || 'Brief builder only'}</p>
                   <div className="mt-auto flex gap-2">
                     <button type="button" className={adminBtnGhost} onClick={() => edit(piece)}>
                       Edit

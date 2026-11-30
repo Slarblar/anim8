@@ -1,3 +1,4 @@
+import { normalizeFrameReviewLinks, type FrameReviewLink } from './frame-review-links';
 import { customAlphabet } from 'nanoid';
 import { unstable_noStore as noStore } from 'next/cache';
 import type { ClientFieldFilter } from './asana';
@@ -23,6 +24,7 @@ export type ClientRecord = {
    * portal so they don't have to remember the link for large files.
    */
   driveFolderUrl?: string;
+  frameReviewLinks?: FrameReviewLink[];
   /**
    * How new requests open: new project, editing retainer, studio retainer, and so on.
    * Missing on older records, which are treated as a new project.
@@ -143,6 +145,7 @@ export async function createClientLink(input: {
   intakeProjectGid?: string;
   intakeSectionGid?: string;
   driveFolderUrl?: string;
+  frameReviewLinks?: FrameReviewLink[];
   engagement?: string;
 }): Promise<ClientRecord> {
   const slug = input.slug ?? `${slugify(input.displayName)}${nanoid()}`;
@@ -163,6 +166,7 @@ export async function createClientLink(input: {
     filters: input.filters,
     intakeProjectGid: input.intakeProjectGid ?? DEFAULT_INTAKE_PROJECT_GID,
     intakeSectionGid: input.intakeSectionGid ?? DEFAULT_INTAKE_SECTION_GID,
+    frameReviewLinks: normalizeFrameReviewLinks(input.frameReviewLinks ?? []),
     ...(driveFolderUrl ? { driveFolderUrl } : {}),
     engagement,
     active: true,
@@ -222,14 +226,39 @@ function normalizeEngagement(raw: string | undefined | null): ClientEngagementId
   return value;
 }
 
+// Compare the complete stored record so simultaneous settings edits retain unrelated fields.
+async function editClient(slug: string, change: (record: ClientRecord) => ClientRecord): Promise<ClientRecord> {
+  const key = KEY_PREFIX + slug;
+  const kv = getKv();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const snapshot = await kv.eval<[], string | null>("local v=redis.call('GET',KEYS[1]); if v then return 'raw:'..v end", [key], []);
+    if (!snapshot) throw new Error('Client not found.');
+    const raw = snapshot.slice(4);
+    const next = change(JSON.parse(raw) as ClientRecord);
+    const written = await kv.eval<[string,string], number>(
+      "if redis.call('GET',KEYS[1]) == ARGV[1] then redis.call('SET',KEYS[1],ARGV[2]); return 1 end; return 0",
+      [key], [raw, JSON.stringify(next)]
+    );
+    if (written === 1) return next;
+  }
+  throw new Error('Client settings changed. Refresh and try again.');
+}
+
+export async function updateFrameReviewLinks(slug: string, links: unknown, previous: unknown) {
+  const next = normalizeFrameReviewLinks(links);
+  const expected = normalizeFrameReviewLinks(previous);
+  return editClient(slug, record => {
+    if (JSON.stringify(record.frameReviewLinks ?? []) !== JSON.stringify(expected)) {
+      throw new Error('These review links changed. Refresh before saving.');
+    }
+    return { ...record, frameReviewLinks: next };
+  });
+}
+
 /** Set the engagement that shapes this client's new-request flow. */
 export async function updateClientEngagement(slug: string, raw: string): Promise<ClientRecord> {
-  const record = await getKv().get<ClientRecord>(`${KEY_PREFIX}${slug}`);
-  if (!record) throw new Error(`No client found for slug: ${slug}`);
   const engagement = normalizeEngagement(raw);
-  const next: ClientRecord = { ...record, engagement };
-  await getKv().set(`${KEY_PREFIX}${slug}`, next);
-  return next;
+  return editClient(slug, record => ({ ...record, engagement }));
 }
 
 /** Set or clear the client's public Google Drive folder URL. */
@@ -237,19 +266,8 @@ export async function updateClientDriveFolder(
   slug: string,
   raw: string | undefined | null
 ): Promise<ClientRecord> {
-  const record = await getKv().get<ClientRecord>(`${KEY_PREFIX}${slug}`);
-  if (!record) throw new Error(`No client found for slug: ${slug}`);
-
   const driveFolderUrl = normalizeDriveFolderUrl(raw);
-  const next: ClientRecord = { ...record };
-  if (driveFolderUrl) {
-    next.driveFolderUrl = driveFolderUrl;
-  } else {
-    delete next.driveFolderUrl;
-  }
-
-  await getKv().set(`${KEY_PREFIX}${slug}`, next);
-  return next;
+  return editClient(slug, record => ({ ...record, driveFolderUrl }));
 }
 
 /**

@@ -95,11 +95,10 @@ export function ClientPortalLogin() {
             className={portalInput}
           />
           <p className={`${portalBody} mt-3`}>
-            Use the email Anim-8 has on file. We&apos;ll send a one-time link — no password,
-            and you don&apos;t need your project URL.
+            Use your client email. We’ll send you a secure sign-in link.
           </p>
           <button type="submit" className={`${portalBtnPrimary} mt-5`} disabled={submitting}>
-            {submitting ? 'Sending…' : 'Email me my portal'}
+            {submitting ? 'Sending…' : 'Email my sign-in link'}
           </button>
         </motion.form>
       )}

@@ -1,3 +1,4 @@
+import { normalizeFrameReviewLinks } from '@/lib/frame-review-links';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/auth-guards';
 import { createClientLink, listClientRecords } from '@/lib/client-registry';
@@ -20,6 +21,7 @@ type CreateClientBody = {
   fieldOptionName?: string;
   driveFolderUrl?: string;
   engagement?: string;
+  frameReviewLinks?: unknown;
 };
 
 export async function POST(req: NextRequest) {
@@ -46,6 +48,7 @@ export async function POST(req: NextRequest) {
   const newOptionName = body.fieldOptionName?.trim();
 
   try {
+    const frameReviewLinks = normalizeFrameReviewLinks(body.frameReviewLinks ?? []);
     if (!optionGid) {
       if (!newOptionName) {
         return NextResponse.json(
@@ -58,6 +61,7 @@ export async function POST(req: NextRequest) {
     }
 
     const record = await createClientLink({
+      frameReviewLinks,
       displayName,
       contactEmail,
       slug: body.slug?.trim() || undefined,

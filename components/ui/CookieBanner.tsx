@@ -35,6 +35,31 @@ export function CookieBanner() {
 
   if (!mounted || !visible || pathname === '/slcscoop') return null
 
+  if (pathname?.startsWith('/clients')) {
+    return <aside className="room-consent" role="dialog" aria-modal="false" aria-labelledby="cookie-banner-title">
+      <p id="cookie-banner-title">Allow optional analytics? <Link href="/privacy">Privacy policy</Link></p>
+      <div><button type="button" onClick={() => dismiss('essential')}>Essential only</button>
+        <button type="button" onClick={() => dismiss('all')}>Allow analytics</button></div>
+    </aside>
+  }
+
+  const isPublicStudio = pathname === '/' || pathname === '/contact' ||
+    /^\/(work|capabilities|studio)(\/|$)/.test(pathname)
+  if (isPublicStudio) {
+    return (
+      <aside className="studio-consent" aria-label="Cookie preferences">
+        <div>
+          <strong>Cookie preferences</strong>
+          <p>Allow optional analytics to help us understand how people use the portfolio. <Link href="/privacy">Privacy policy</Link></p>
+        </div>
+        <div className="studio-consent-actions">
+          <button type="button" onClick={() => dismiss('essential')}>Essential only</button>
+          <button type="button" onClick={() => dismiss('all')}>Allow analytics</button>
+        </div>
+      </aside>
+    )
+  }
+
   return (
     <div
       className="fixed inset-x-0 bottom-0 z-[9990] px-4 pb-4 pt-2 sm:px-6 sm:pb-6 pointer-events-none"

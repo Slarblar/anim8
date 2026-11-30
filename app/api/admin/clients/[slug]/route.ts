@@ -6,11 +6,14 @@ import {
   reactivateClientLink,
   renameClientLink,
   updateClientDriveFolder,
+  updateFrameReviewLinks,
   updateClientEngagement,
 } from '@/lib/client-registry';
 
 type PatchBody = {
-  action?: 'deactivate' | 'reactivate' | 'rename' | 'setDriveFolder' | 'setEngagement';
+  action?: 'deactivate' | 'reactivate' | 'rename' | 'setDriveFolder' | 'setEngagement' | 'setFrameReviewLinks';
+  links?: unknown;
+  previous?: unknown;
   newSlug?: string;
   driveFolderUrl?: string;
   engagement?: string;
@@ -38,6 +41,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { slug: stri
         return NextResponse.json({ error: 'New slug is required.' }, { status: 400 });
       }
       await renameClientLink(params.slug, newSlug);
+    } else if (body.action === 'setFrameReviewLinks') {
+      await updateFrameReviewLinks(params.slug, body.links, body.previous);
     } else if (body.action === 'setDriveFolder') {
       await updateClientDriveFolder(params.slug, body.driveFolderUrl ?? '');
     } else if (body.action === 'setEngagement') {

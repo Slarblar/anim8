@@ -8,14 +8,15 @@ import type {
   ClientPortalTasks,
   TaskProgress,
 } from '@/lib/asana';
+import { motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
 import { ClientPortalShell } from './ClientPortalShell';
 import { ClientRejectModal } from './ClientRejectModal';
 import { PortalDismissibleAlert } from './PortalDismissibleAlert';
-import { ClientDriveFolderCallout } from './ClientDriveFolderCallout';
+import { FiMessageSquare, FiPlay, FiFolder, FiCalendar, FiExternalLink } from 'react-icons/fi';
+import type { FrameReviewLink } from '@/lib/frame-review-links';
 import {
   pipelineBadgeClass,
   portalAlertWarning,
@@ -23,16 +24,12 @@ import {
   portalBtnDanger,
   portalBtnPrimary,
   portalBtnSecondary,
-  portalEyebrow,
   formatPortalDisplayName,
   portalLabel,
-  portalPageTitle,
   portalProgressFill,
-  portalSectionTitle,
   portalStatusBadge,
   portalTaskCard,
 } from './portal-ui';
-import { portalFadeUp, portalPageStagger, portalVariants } from './portal-motion';
 
 type PortalTask =
   | ClientPortalTask
@@ -44,6 +41,7 @@ type ClientPortalProps = {
   slug: string;
   displayName: string;
   driveFolderUrl?: string;
+  frameReviewLinks?: FrameReviewLink[];
   pendingProjects: ClientPortalTask[];
   approvedProjects: ClientPortalApprovedTask[];
   activeProjects: ClientPortalActiveTask[];
@@ -632,6 +630,7 @@ export function ClientPortal({
   slug,
   displayName,
   driveFolderUrl,
+  frameReviewLinks = [],
   pendingProjects: initialPending,
   approvedProjects: initialApproved,
   activeProjects: initialActive,
@@ -644,6 +643,7 @@ export function ClientPortal({
   const [approvedProjects, setApprovedProjects] = useState(initialApproved);
   const [activeProjects, setActiveProjects] = useState(initialActive);
   const [pastProjects, setPastProjects] = useState(initialPast);
+  const [projectView, setProjectView] = useState<'planning' | 'active' | 'archive'>(initialPending.length || initialApproved.length ? 'planning' : 'active');
   const [tasksError, setTasksError] = useState(initialTasksError);
   const [actionLoadingGid, setActionLoadingGid] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -653,7 +653,6 @@ export function ClientPortal({
   const [approveSuccess, setApproveSuccess] = useState<string | null>(null);
   const [submittedDismissed, setSubmittedDismissed] = useState(false);
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     setPendingProjects(initialPending);
@@ -742,44 +741,31 @@ export function ClientPortal({
   );
 
   return (
-    <ClientPortalShell
-      slug={slug}
-      headerAction={
-        <div className="flex w-full flex-col gap-2 min-[480px]:w-auto min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:justify-end">
-          <Link href={`/clients/${slug}/schedule`} className={portalBtnSecondary}>
-            Schedule call
-          </Link>
-          <Link href={`/clients/${slug}/new`} className={portalBtnPrimary}>
-            New request
-          </Link>
+    <ClientPortalShell slug={slug} wide>
+      <div className="room-home">
+        <div className="room-intro">
+          <p className="room-kicker">Client workspace</p>
+          <h1>{formatPortalDisplayName(displayName)}</h1>
         </div>
-      }
-    >
-      <motion.div
-        initial="hidden"
-        animate="show"
-        variants={portalVariants(!!reduceMotion, portalPageStagger)}
-      >
-      <motion.div
-        className="border-b border-white/10 pb-6 pt-1 min-[480px]:pb-8 min-[480px]:pt-2 md:pt-4"
-        variants={portalVariants(!!reduceMotion, portalFadeUp)}
-      >
-        <p className={portalEyebrow}>Client portal</p>
-        <h1 className={`${portalPageTitle} mt-2 min-[480px]:mt-3 break-words`}>
-          {formatPortalDisplayName(displayName)}
-        </h1>
-        <p className={`${portalBody} mt-2 min-[480px]:mt-3 max-w-2xl`}>
-          Review planning, follow active work, and browse archives. Updates
-          refresh automatically while this page is open.
-        </p>
-      </motion.div>
-
-      {driveFolderUrl ? (
-        <motion.div variants={portalVariants(!!reduceMotion, portalFadeUp)}>
-          <ClientDriveFolderCallout url={driveFolderUrl} />
-        </motion.div>
-      ) : null}
-
+        <div className="room-actions">
+          <Link className="room-start" href={`/clients/${slug}/new`}>
+            <FiMessageSquare size={28} aria-hidden />
+            <div><h2>Project chat</h2><p>Tell the AI what you have in mind. Turn the conversation into a brief for the studio.</p></div>
+            <span className="room-action-label">Open chat</span>
+          </Link>
+          <section className="room-reviews" aria-labelledby="room-reviews-title">
+            <div className="room-review-heading"><FiPlay size={23} aria-hidden /><h2 id="room-reviews-title">Frame.io reviews</h2></div>
+            {frameReviewLinks.length ? <ul>{frameReviewLinks.map(link => <li key={link.url}>
+              <a href={link.url} target="_blank" rel="noopener noreferrer">
+                <span>{link.label}<small>Open in Frame.io</small></span><FiExternalLink aria-hidden />
+              </a>
+            </li>)}</ul> : <p>Your review links will appear here when the studio shares a cut.</p>}
+          </section>
+        </div>
+        <nav className="room-utilities" aria-label="Client resources">
+          {driveFolderUrl && <a target="_blank" rel="noopener noreferrer" href={driveFolderUrl}><FiFolder aria-hidden />Open Drive folder</a>}
+          <Link href={`/clients/${slug}/schedule`}><FiCalendar aria-hidden />Schedule a call</Link>
+        </nav>
       <PortalDismissibleAlert
         message={
           submittedName.trim()
@@ -810,22 +796,17 @@ export function ClientPortal({
         onDismiss={() => setApproveSuccess(null)}
       />
 
-      <motion.section
-        className="mt-8 min-[480px]:mt-10 md:mt-12"
-        variants={portalVariants(!!reduceMotion, portalFadeUp)}
-      >
-        <h2 className={portalSectionTitle}>Planning stage</h2>
-        <p className={`${portalBody} mt-2`}>
-          New requests and estimates to review before production starts.
-        </p>
+      <section className="room-projects" aria-labelledby="room-projects-title">
+        <h2 id="room-projects-title">Your projects</h2>
+        <div className="room-filters" role="group" aria-label="Project status">
+          {([['planning', 'Planning', pendingProjects.length + approvedProjects.length], ['active', 'Active', activeProjects.length], ['archive', 'Archive', pastProjects.length]] as const).map(([key, label, count]) =>
+            <button key={key} type="button" aria-pressed={key === projectView} onClick={() => setProjectView(key)}>{label}<span>{count}</span></button>)}
+        </div>
+        {projectView === 'planning' && <>
         {pendingProjects.length === 0 && approvedProjects.length === 0 ? (
           <div className={`${portalTaskCard} mt-5 text-center`}>
             <p className={portalBody}>No projects in planning right now.</p>
-            <div className="mt-5 flex flex-col items-center gap-3 min-[480px]:flex-row min-[480px]:justify-center">
-              <Link href={`/clients/${slug}/new`} className={portalBtnPrimary}>
-                New request
-              </Link>
-            </div>
+
           </div>
         ) : (
           <>
@@ -853,41 +834,17 @@ export function ClientPortal({
             ) : null}
           </>
         )}
-      </motion.section>
-
-      <motion.section
-        className="mt-8 min-[480px]:mt-10 md:mt-12"
-        variants={portalVariants(!!reduceMotion, portalFadeUp)}
-      >
-        <h2 className={portalSectionTitle}>Active</h2>
-        <p className={`${portalBody} mt-2`}>
-          Work currently in our production or design pipeline.
-        </p>
+        </>}
+        {projectView === 'active' && (
         <TaskList
           tasks={activeProjects}
           emptyMessage="No active projects right now."
           showPipeline
         />
-      </motion.section>
-
-      <motion.section
-        className="mt-8 min-[480px]:mt-10 md:mt-12"
-        variants={portalVariants(!!reduceMotion, portalFadeUp)}
-      >
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className={portalSectionTitle}>Archives</h2>
-          {pastProjects.length > 0 ? (
-            <p className="font-mono text-[11px] uppercase tracking-wider text-[#8b95a8]">
-              {pastProjects.length} project{pastProjects.length === 1 ? '' : 's'}
-            </p>
-          ) : null}
-        </div>
-        <p className={`${portalBody} mt-2`}>
-          Completed work, grouped by year. Open a project for hours and cost.
-        </p>
-        <ArchiveSection tasks={pastProjects} />
-      </motion.section>
-      </motion.div>
+        )}
+        {projectView === 'archive' && <ArchiveSection tasks={pastProjects} />}
+      </section>
+      </div>
 
       <ClientRejectModal
         open={rejectTask != null}

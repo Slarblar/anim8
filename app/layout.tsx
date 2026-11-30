@@ -11,6 +11,7 @@ import './globals.css'
 import { CookieBanner } from '@/components/ui/CookieBanner'
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://anim-8studios.com'),
   icons: {
     icon: '/images/favicon-anim-8-01.svg',
     shortcut: '/images/favicon-anim-8-01.svg',

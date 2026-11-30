@@ -38,6 +38,7 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
       slug={client.slug}
       displayName={client.displayName}
       driveFolderUrl={client.driveFolderUrl}
+      frameReviewLinks={client.frameReviewLinks}
       pendingProjects={pendingProjects}
       approvedProjects={approvedProjects}
       activeProjects={activeProjects}

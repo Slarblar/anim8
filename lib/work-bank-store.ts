@@ -2,94 +2,97 @@ import 'server-only';
 
 import { customAlphabet } from 'nanoid';
 import { getKv } from './kv';
-import { isWorkTag, type WorkInput, type WorkPiece, type WorkTag } from './work-bank';
+import { validPortfolioParent } from './published-portfolio';
+import { isWorkTag, type WorkInput, type WorkPiece } from './work-bank';
 
 const KEY = 'work-bank:pieces';
+const REVISION = 'work-bank:revision';
+const HIDDEN = 'work-bank:hidden-globe';
 const newId = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 12);
 
-function isPiece(value: unknown): value is WorkPiece {
-  if (!value || typeof value !== 'object') return false;
-  const piece = value as WorkPiece;
-  return (
-    typeof piece.id === 'string' &&
-    typeof piece.title === 'string' &&
-    typeof piece.client === 'string' &&
-    typeof piece.year === 'string' &&
-    typeof piece.imageUrl === 'string' &&
-    typeof piece.gumletUrl === 'string' &&
-    Array.isArray(piece.tags) &&
-    piece.tags.every((tag) => typeof tag === 'string' && isWorkTag(tag))
-  );
+function records(raw: unknown): WorkPiece[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new Error('Invalid work bank.');
+  return raw.filter((piece): piece is WorkPiece => piece && typeof piece.id === 'string' &&
+    typeof piece.title === 'string' && typeof piece.client === 'string' && typeof piece.year === 'string' &&
+    typeof piece.imageUrl === 'string' && typeof piece.gumletUrl === 'string' &&
+    Array.isArray(piece.tags) && piece.tags.every((tag: unknown) => typeof tag === 'string' && isWorkTag(tag)))
+    .map(piece => ({ ...piece, stat: typeof piece.stat === 'string' ? piece.stat : '' }));
 }
 
-async function readAll(): Promise<WorkPiece[]> {
-  const raw = await getKv().get<unknown>(KEY);
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(isPiece).map((piece) => ({
-    ...piece,
-    stat: typeof piece.stat === 'string' ? piece.stat : '',
-  }));
+export async function readWorkBank() {
+  const [raw, hidden] = await getKv().pipeline().get(KEY).smembers(HIDDEN).exec<[unknown, string[]]>();
+  return { pieces: records(raw), hidden };
 }
 
-async function writeAll(pieces: WorkPiece[]): Promise<void> {
-  await getKv().set(KEY, pieces);
+export async function setOriginalGlobeVisible(id: string, visible: boolean) {
+  if (visible) await getKv().srem(HIDDEN, id);
+  else await getKv().sadd(HIDDEN, id);
 }
 
 export async function listWorkPieces(): Promise<WorkPiece[]> {
   try {
-    const pieces = await readAll();
-    return pieces.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    return records(await getKv().get(KEY)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   } catch (err) {
     console.error('Work bank read failed', err);
     return [];
   }
 }
 
-export async function createWorkPiece(input: WorkInput): Promise<WorkPiece> {
+export class WorkBankConflict extends Error {}
+
+// Compare the revision and replace the legacy JSON array in one Redis operation.
+// Independent edits retry from the newest snapshot without overwriting one another.
+const commit = `
+if (redis.call('GET', KEYS[2]) or '0') ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2])
+redis.call('INCR', KEYS[2])
+return 1`;
+
+async function change<T>(apply: (pieces: WorkPiece[]) => T): Promise<T> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const [raw, revision] = await getKv().mget<[unknown, number | null]>(KEY, REVISION);
+    const pieces = records(raw);
+    const result = apply(pieces);
+    if (await getKv().eval(commit, [KEY, REVISION], [String(revision || 0), JSON.stringify(pieces)])) return result;
+  }
+  throw new WorkBankConflict('The bank changed during this save. Reload and try again.');
+}
+
+function checkParent(input: WorkInput, pieces: WorkPiece[], editing?: string) {
+  if (input.placement && !validPortfolioParent(input.placement.portfolio, pieces, editing)) {
+    throw new WorkBankConflict('That project is no longer published. Choose another portfolio placement.');
+  }
+}
+
+export async function createWorkPiece(input: WorkInput) {
   const now = new Date().toISOString();
-  const piece: WorkPiece = {
-    id: newId(),
-    title: input.title,
-    client: input.client,
-    year: input.year,
-    imageUrl: input.imageUrl,
-    gumletUrl: input.gumletUrl,
-    tags: input.tags as WorkTag[],
-    stat: input.stat,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const pieces = await readAll();
-  pieces.unshift(piece);
-  await writeAll(pieces);
-  return piece;
+  const piece: WorkPiece = { ...input, id: newId(), createdAt: now, updatedAt: now };
+  return change(pieces => {
+    checkParent(input, pieces);
+    pieces.unshift(piece);
+    return piece;
+  });
 }
 
-export async function updateWorkPiece(id: string, input: WorkInput): Promise<WorkPiece | null> {
-  const pieces = await readAll();
-  const index = pieces.findIndex((piece) => piece.id === id);
-  if (index < 0) return null;
-  const current = pieces[index];
-  const next: WorkPiece = {
-    ...current,
-    title: input.title,
-    client: input.client,
-    year: input.year,
-    imageUrl: input.imageUrl,
-    gumletUrl: input.gumletUrl,
-    tags: input.tags,
-    stat: input.stat,
-    updatedAt: new Date().toISOString(),
-  };
-  pieces[index] = next;
-  await writeAll(pieces);
-  return next;
+export async function updateWorkPiece(id: string, input: WorkInput, expected?: string) {
+  return change(pieces => {
+    const index = pieces.findIndex(p => p.id === id);
+    if (index < 0) return null;
+    if (expected && pieces[index].updatedAt !== expected) throw new WorkBankConflict('This piece has a newer edit. Reload before saving.');
+    checkParent(input, pieces, id);
+    const next = { ...pieces[index], ...input, updatedAt: new Date().toISOString() };
+    pieces[index] = next;
+    return next;
+  });
 }
 
-export async function deleteWorkPiece(id: string): Promise<boolean> {
-  const pieces = await readAll();
-  const next = pieces.filter((piece) => piece.id !== id);
-  if (next.length === pieces.length) return false;
-  await writeAll(next);
-  return true;
+export async function deleteWorkPiece(id: string, expected?: string) {
+  return change(pieces => {
+    const index = pieces.findIndex(p => p.id === id);
+    if (index < 0) return false;
+    if (expected && pieces[index].updatedAt !== expected) throw new WorkBankConflict('This piece has a newer edit. Reload before deleting.');
+    pieces.splice(index, 1);
+    return true;
+  });
 }

@@ -20,7 +20,22 @@ export type WorkTag = (typeof WORK_TAGS)[number]['id'];
 
 const TAG_IDS = new Set<string>(WORK_TAGS.map((tag) => tag.id));
 
+export type WorkPlacement = {
+  globe: boolean;
+  /** Empty for bank only, "project" for its own page, or the slug of a parent project. */
+  portfolio: string;
+  format: 'landscape' | 'portrait';
+  category: 'Design' | 'Film' | 'Animation';
+  description: string;
+  order: number;
+};
+
+export const DEFAULT_PLACEMENT: WorkPlacement = {
+  globe: false, portfolio: '', format: 'landscape', category: 'Design', description: '', order: 0,
+};
+
 export type WorkPiece = {
+  placement?: WorkPlacement;
   id: string;
   title: string;
   client: string;
@@ -50,6 +65,7 @@ export type InspoPiece = {
 };
 
 export type WorkInput = {
+  placement?: WorkPlacement;
   title: string;
   client: string;
   year: string;
@@ -178,7 +194,21 @@ export function parseWorkInput(raw: unknown): WorkInput | { error: string } {
   if (!imageUrl && !gumletUrl) return { error: 'Add a still, a Gumlet link, or both.' };
   if (!tags.length) return { error: 'Pick at least one tag.' };
 
-  return { title, client, year, imageUrl, gumletUrl, tags, stat };
+  const input: WorkInput = { title, client, year, imageUrl, gumletUrl, tags, stat };
+  if (body.placement !== undefined) {
+    const p = body.placement as Partial<WorkPlacement> | null;
+    if (!p || typeof p.globe !== 'boolean' || typeof p.portfolio !== 'string' ||
+        !/^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(p.portfolio) || p.portfolio.length > 100 ||
+        (p.format !== 'landscape' && p.format !== 'portrait') ||
+        (p.category !== 'Design' && p.category !== 'Film' && p.category !== 'Animation') ||
+        typeof p.description !== 'string' || p.description.length > 2000 ||
+        typeof p.order !== 'number' || !Number.isInteger(p.order) || p.order < 0 || p.order > 9999) {
+      return { error: 'Check the website placement, format, description and display order.' };
+    }
+    input.placement = { globe: p.globe, portfolio: p.portfolio, format: p.format,
+      category: p.category, description: p.description.trim(), order: p.order };
+  }
+  return input;
 }
 
 export function toInspoPiece(piece: WorkPiece): InspoPiece {

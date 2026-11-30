@@ -26,7 +26,6 @@ export default async function ClientNewRequestPage({ params, searchParams }: Pag
         displayName={client.displayName}
         driveFolderUrl={client.driveFolderUrl}
         initialPieces={pieces}
-        showExamples={process.env.NODE_ENV === 'development'}
         returnHref={fromAdmin ? '/admin/clients' : undefined}
         returnLabel={fromAdmin ? '← Admin' : undefined}
       />

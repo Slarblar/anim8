@@ -1,5 +1,8 @@
 'use client';
 
+import { FiMessageSquare, FiSend, FiPlus, FiX, FiFileText, FiPaperclip } from 'react-icons/fi';
+import Link from 'next/link';
+import { canSubmitForTeamReview } from '@/lib/conversational-brief';
 import { put } from '@vercel/blob/client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BriefPatch } from '@/lib/conversational-brief';
@@ -7,7 +10,6 @@ import type { ConversationDraft } from '@/lib/conversational-brief-store';
 import type { InspoPiece } from '@/lib/work-bank';
 import { ClientPortalShell } from './ClientPortalShell';
 import { LiveBriefPanel } from './LiveBriefPanel';
-import { portalAlertError, portalAlertWarning, portalEyebrow } from './portal-ui';
 
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -18,7 +20,7 @@ type Props = {
   displayName: string;
   driveFolderUrl?: string;
   initialPieces: InspoPiece[];
-  showExamples: boolean;
+
   returnHref?: string;
   returnLabel?: string;
 };
@@ -104,15 +106,12 @@ function fileStatusLabel(status: PendingFile['status']): string {
   }
 }
 
-const toolButton =
-  'inline-flex min-h-11 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] px-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/[0.08] focus-lime disabled:opacity-40';
-
 export function ConversationalBriefBuilder({
   slug,
   displayName,
   driveFolderUrl,
   initialPieces,
-  showExamples,
+
   returnHref,
   returnLabel,
 }: Props) {
@@ -124,9 +123,15 @@ export function ConversationalBriefBuilder({
   const [error, setError] = useState<string | null>(null);
   const [pane, setPane] = useState<'chat' | 'brief'>('chat');
   const [inspirationOpen, setInspirationOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [pendingText, setPendingText] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [restored, setRestored] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const composingRef = useRef(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+
   const draftStorageKey = `anim8:conversation-draft:${slug}`;
   const composerStorageKey = `anim8:conversation-composer:${slug}`;
 
@@ -135,24 +140,22 @@ export function ConversationalBriefBuilder({
     if (draftId) url.searchParams.set('draftId', draftId);
     const response = await fetch(url, { cache: 'no-store' });
     const data = await readJson<ApiData & { error?: string }>(response);
+    if (response.status === 404 && draftId) return fetchDraft();
     if (!response.ok || !data.draft) throw new Error(data.error || 'Could not load your brief.');
     return data;
   }
 
   useEffect(() => {
     let cancelled = false;
+    setBusy('Loading your saved brief');
+    setError(null);
     const savedComposer = window.localStorage.getItem(composerStorageKey);
-    if (savedComposer) setComposer(savedComposer);
+    setComposer(savedComposer ?? '');
+    setRestored(true);
     const savedDraftId = window.localStorage.getItem(draftStorageKey);
     void (async () => {
       try {
-        let data: ApiData;
-        try {
-          data = await fetchDraft(savedDraftId);
-        } catch {
-          window.localStorage.removeItem(draftStorageKey);
-          data = await fetchDraft();
-        }
+        const data = await fetchDraft(savedDraftId);
         if (cancelled) return;
         setDraft(data.draft);
         setIntegrations(data.integrations);
@@ -170,18 +173,19 @@ export function ConversationalBriefBuilder({
     };
     // Keys are stable for this mounted client route.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  }, [slug, loadAttempt]);
 
   useEffect(() => {
-    window.localStorage.setItem(composerStorageKey, composer);
-  }, [composer, composerStorageKey]);
+    if (restored) window.localStorage.setItem(composerStorageKey, composer);
+  }, [composer, composerStorageKey, restored]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const thread = scrollRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
   }, [draft?.messages.length, busy]);
 
   useEffect(() => {
-    if (pane !== 'brief' || window.matchMedia('(min-width: 1024px)').matches) return;
+    if (pane !== 'brief') return;
     document.getElementById('live-brief-heading')?.focus();
   }, [pane]);
 
@@ -252,6 +256,7 @@ export function ConversationalBriefBuilder({
       const data = await fetchDraft(draft.id);
       setDraft(data.draft);
       setIntegrations(data.integrations);
+      return data.draft;
     } catch {
       // Keep the last known state; the primary error is more useful.
     }
@@ -322,6 +327,7 @@ export function ConversationalBriefBuilder({
     const text = retry?.text ?? composer;
     if (!text.trim() && files.length === 0) return;
     const opId = retry?.id ?? operationId();
+    if (!retry) setPendingText(text.trim() || 'Sharing a reference…');
     setBusy(files.length ? 'Uploading references' : 'Reading your request');
     setError(null);
     try {
@@ -341,11 +347,16 @@ export function ConversationalBriefBuilder({
         setFiles([]);
         window.localStorage.removeItem(composerStorageKey);
       }
-      if (data.readyForReview) setPane('brief');
+      if (data.stale) setError('Your brief was edited during this reply. Check the latest draft.');
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'That message did not go through.');
-      await reloadDraft();
+      const latest = await reloadDraft();
+      if (!retry && latest?.messages.some(message => message.operationId === opId)) {
+        setComposer('');
+        setFiles([]);
+      }
     } finally {
+      setPendingText('');
       setBusy(null);
     }
   }
@@ -369,364 +380,100 @@ export function ConversationalBriefBuilder({
     }
   }
 
-  async function reviewBrief() {
-    if (!draft || busy) return;
-    setBusy('Opening review');
-    try {
-      await callAction({
-        action: 'review',
-        draftId: draft.id,
-        operationId: operationId(),
-        expectedVersion: draft.brief.version,
-      });
-      setPane('brief');
-    } catch (reviewError) {
-      setError(reviewError instanceof Error ? reviewError.message : 'Could not open review.');
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function approveBrief() {
-    if (!draft || busy) return;
-    setBusy('Approving this version');
-    try {
-      await callAction({
-        action: 'approve',
-        draftId: draft.id,
-        operationId: operationId(),
-        expectedVersion: draft.brief.version,
-      });
-    } catch (approveError) {
-      setError(approveError instanceof Error ? approveError.message : 'Could not approve this version.');
-      await reloadDraft();
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function submitBrief() {
     if (!draft || busy) return;
-    setBusy('Sending to the team');
+    setBusy('Sending your brief');
     try {
-      await callAction({
-        action: 'submit',
-        draftId: draft.id,
-        operationId: operationId(),
-      });
+      const version = draft.brief.version;
+      if (draft.approvedVersion !== version) {
+        await callAction({ action: 'approve', draftId: draft.id, operationId: operationId(), expectedVersion: version });
+      }
+      const result = await callAction({ action: 'submit', draftId: draft.id, operationId: operationId(), expectedVersion: version });
+      if (result.draft.sync.status === 'confirmed') {
+        window.localStorage.removeItem(draftStorageKey);
+        window.localStorage.removeItem(composerStorageKey);
+      }
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'The request was not confirmed.');
+      setError(submitError instanceof Error ? submitError.message : 'We could not confirm delivery.');
       await reloadDraft();
     } finally {
       setBusy(null);
     }
   }
 
-  const briefPanel = draft ? (
-    <LiveBriefPanel
-      draft={draft}
-      busy={Boolean(busy)}
-      onEdit={editBrief}
-      onReview={reviewBrief}
-      onApprove={approveBrief}
-      onSubmit={submitBrief}
-    />
-  ) : null;
-
   const recentPieces = useMemo(() => initialPieces.slice(0, 8), [initialPieces]);
-  const openCount =
-    draft?.brief.openItems.filter((item) => item.status !== 'resolved').length ?? 0;
-  const canSend = Boolean(draft) && !busy && (composer.trim().length > 0 || files.length > 0);
+  const sent = draft?.sync.status === 'confirmed';
+  const deliveryLocked = draft?.sync.status === 'pending' || draft?.sync.status === 'unknown';
+  const ready = Boolean(!deliveryLocked && draft && canSubmitForTeamReview(draft.brief));
+  const canSend = Boolean(draft && !sent && !deliveryLocked && !busy && integrations?.claudeConfigured && (composer.trim() || files.length));
+  const readyToType = Boolean(draft && !sent && !deliveryLocked && integrations?.claudeConfigured);
+  const hasChat = Boolean(draft?.messages.length);
+  const home = returnHref ?? `/clients/${slug}`;
 
-  return (
-    <ClientPortalShell
-      slug={slug}
-      backHref={returnHref ?? `/clients/${slug}`}
-      backLabel={returnLabel}
-      session
-      workspace
-    >
-      <div className="flex min-h-0 flex-1 flex-col pb-3 pt-3 sm:pb-4 sm:pt-4">
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className={portalEyebrow}>{displayName}</p>
-            <h1 className="mt-1 text-lg font-black uppercase leading-[1.05] tracking-tight text-white sm:text-2xl">
-              What are we bringing to life?
-            </h1>
+  return <ClientPortalShell slug={slug} backHref={home} backLabel={returnLabel ?? 'Workspace'} session workspace>
+    <div className="room-chat">
+      <header className="room-chat-head">
+        <div><p className="room-kicker">{displayName}</p><h1>Project chat</h1></div>
+        <button type="button" className="room-view" disabled={!draft} aria-pressed={pane === 'brief'} onClick={() => setPane(pane === 'chat' ? 'brief' : 'chat')}>
+          {pane === 'chat' ? <FiFileText aria-hidden /> : <FiMessageSquare aria-hidden />}{pane === 'chat' ? 'View brief' : 'Back to chat'}
+        </button>
+      </header>
+      {error && <div role="alert" className="room-error">{error} {!draft && !busy && <button onClick={() => setLoadAttempt(n => n + 1)}>Try again</button>}</div>}
+      {deliveryLocked && <p className="room-error" role="status">{draft?.sync.status === 'pending' ? 'This request is being sent. Refresh for its delivery status.' : 'The studio is checking delivery. Your brief is saved.'}</p>}
+      {sent ? <section className="room-receipt" role="status"><FiFileText aria-hidden /><h2>Your brief is with the studio.</h2>
+        <p>We’ll follow up with next steps in your workspace.</p><Link className="room-action-label" href={home}>Back to workspace</Link></section> :
+      pane === 'brief' && draft ? <section className="room-brief">
+        <LiveBriefPanel draft={draft} busy={Boolean(busy || deliveryLocked)} canSendToTeam={Boolean(integrations?.asanaConfigured)} onEdit={editBrief} onSubmit={submitBrief} />
+      </section> : <>
+        <section className="room-thread intake-scroll" ref={scrollRef} aria-label="Conversation">
+          {!hasChat && !pendingText &&
+            <div className="room-welcome">
+              <span className="room-chat-icon"><FiMessageSquare size={26} aria-hidden /></span>
+              <p className="room-kicker">Anim-8 AI assistant</p>
+              <h2>What are you working on?</h2>
+              <p>Tell me what you want to make or achieve. I’ll help shape it into a brief you can review before sending.</p>
+              {readyToType && <div className="room-starters">{[
+                ['Plan a launch', 'I’m planning a launch and need help figuring out what to make.'],
+                ['Scope an animation', 'I have an idea for an animation. Can we work through the scope?'],
+                ['Edit existing footage', 'I have footage and want help turning it into finished content.']
+              ].map(([label, text]) => <button key={label} type="button" onClick={() => { setComposer(text); inputRef.current?.focus(); }}>{label}</button>)}</div>}
+            </div>}
+          <div role="log" aria-live="polite" aria-relevant="additions" className="room-messages">
+            {draft?.messages.map(message => <article key={message.id} className={message.role === 'client' ? 'room-message mine' : 'room-message'}>
+              <strong>{message.role === 'client' ? 'You' : 'Anim-8 AI'}</strong>
+              <p>{message.text || 'Shared a reference'}</p>
+              {message.attachmentIds.length > 0 && <small>{message.attachmentIds.length} attached</small>}
+              {message.status === 'failed' && message.operationId && <button disabled={!!busy || !readyToType} onClick={() => void sendMessage({ id:message.operationId!, text:message.text })}>Retry reply</button>}
+            </article>)}
+            {pendingText && <article className="room-message mine"><strong>You</strong><p>{pendingText}</p></article>}
           </div>
+          {busy && <p className="room-chat-status" role="status">{busy}…</p>}
+          {ready && !busy && <button className="room-ready" onClick={() => setPane('brief')}><FiFileText aria-hidden />Review your draft</button>}
+        </section>
+        <div className="room-dock">
+          {integrations && !integrations.claudeConfigured && <div className="room-offline">AI chat is unavailable here. <button onClick={() => setPane('brief')}>Edit the brief directly</button></div>}
+          {toolsOpen && <div className="room-toolbox">
+            <button type="button" disabled={!integrations?.uploadsConfigured || !!busy} onClick={() => fileInputRef.current?.click()}><FiPaperclip aria-hidden />Attach files</button>
+            {recentPieces.length > 0 && <button type="button" aria-expanded={inspirationOpen} onClick={() => setInspirationOpen(!inspirationOpen)}>Studio references</button>}
+            {driveFolderUrl && <a href={driveFolderUrl} target="_blank" rel="noopener noreferrer">Drive folder</a>}
+            <small>{integrations?.uploadsConfigured ? 'Up to 5 files, 50 MB total.' : 'Paste a reference link in your message.'}</small>
+            {inspirationOpen && <div className="room-inspo">{recentPieces.map(piece => <button key={piece.id} onClick={() => {
+              setComposer(current => [current.trim(), `I like ${piece.title} as a visual reference.`].filter(Boolean).join('\n'));
+              setInspirationOpen(false); setToolsOpen(false); inputRef.current?.focus();
+            }}>{piece.imageUrl && <img src={piece.imageUrl} alt="" />}{piece.title}</button>)}</div>}
+          </div>}
+          {files.length > 0 && <div className="room-files">{files.map(item => <button key={item.id} disabled={!!busy} aria-label={`Remove ${item.file.name}`} onClick={() => setFiles(list => list.filter(file => file.id !== item.id))}>{item.file.name} · {fileStatusLabel(item.status)} <FiX aria-hidden /></button>)}</div>}
+          <input ref={fileInputRef} type="file" multiple hidden onChange={e => { queueFiles(Array.from(e.target.files ?? [])); e.target.value=''; setToolsOpen(false); }} />
+          <form className="room-composer" onSubmit={e => { e.preventDefault(); if (canSend) void sendMessage(); }}>
+            <button type="button" className="room-add" aria-label="Message tools" aria-expanded={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}>{toolsOpen ? <FiX/> : <FiPlus/>}</button>
+            <textarea ref={inputRef} rows={1} maxLength={12000} aria-label="Message the brief assistant" placeholder="Message the studio assistant…" value={composer} disabled={!readyToType || !!busy}
+              onChange={e => setComposer(e.target.value)}
+              onCompositionStart={() => { composingRef.current=true; }} onCompositionEnd={() => { composingRef.current=false; }}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing && window.matchMedia('(hover:hover) and (pointer:fine)').matches) { e.preventDefault(); if (canSend) void sendMessage(); } }} />
+            <button type="submit" className="room-send" disabled={!canSend} aria-label="Send message"><FiSend aria-hidden /></button>
+          </form>
         </div>
-
-        <div className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-white/[0.04] p-1 lg:hidden" role="tablist" aria-label="Request views">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={pane === 'chat'}
-            className={`min-h-11 rounded-xl px-3 text-sm font-semibold focus-lime ${pane === 'chat' ? 'bg-white/10 text-white' : 'text-white/55'}`}
-            onClick={() => setPane('chat')}
-          >
-            Conversation
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={pane === 'brief'}
-            className={`min-h-11 rounded-xl px-3 text-sm font-semibold focus-lime ${pane === 'brief' ? 'bg-white/10 text-white' : 'text-white/55'}`}
-            onClick={() => setPane('brief')}
-          >
-            Brief{draft ? ` · v${draft.brief.version}` : ''}
-            {openCount ? <span className="sr-only">, {openCount} open items</span> : null}
-          </button>
-        </div>
-
-        {!integrations?.claudeConfigured && integrations ? (
-          <div className={`${portalAlertWarning} mb-3 text-sm`}>
-            The assistant can&apos;t reply yet. Your draft is still saved, and you can keep editing
-            the brief directly.
-          </div>
-        ) : null}
-        {!integrations?.uploadsConfigured && integrations ? (
-          <div className={`${portalAlertWarning} mb-3 text-sm`}>
-            Attachments aren&apos;t available right now. Paste a reference link
-            {driveFolderUrl ? ', or use your Drive folder under the message box' : ''}.
-          </div>
-        ) : null}
-        {error ? (
-          <div className={`${portalAlertError} mb-3 text-sm`} role="alert">
-            {error}
-          </div>
-        ) : null}
-
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)]">
-          <section
-            className={`brief-card h-full min-h-0 flex-col overflow-hidden ${pane === 'brief' ? 'hidden lg:flex' : 'flex'}`}
-          >
-            <div
-              className="intake-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-5"
-              aria-live="polite"
-              aria-busy={Boolean(busy)}
-            >
-              {draft?.messages.length ? (
-                draft.messages.map((message) => (
-                  <div
-                    key={message.id}
-                    className={`flex ${message.role === 'client' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div className="max-w-[min(100%,36rem)]">
-                      <p className={`mb-1 text-xs font-semibold ${message.role === 'client' ? 'text-right text-white/45' : 'text-brand-lime'}`}>
-                        {message.role === 'client' ? 'You' : 'Anim-8'}
-                      </p>
-                      <div
-                        className={`rounded-2xl px-4 py-3 text-base leading-relaxed sm:text-[0.95rem] ${
-                          message.role === 'client'
-                            ? 'rounded-br-md bg-brand-cyan/20 text-white'
-                            : 'rounded-bl-md border border-white/10 bg-white/[0.05] text-white/90'
-                        }`}
-                      >
-                        <p className="whitespace-pre-wrap break-words">{message.text}</p>
-                        {message.attachmentIds.length ? (
-                          <p className="mt-2 text-xs text-white/50">
-                            {message.attachmentIds.length} attachment
-                            {message.attachmentIds.length === 1 ? '' : 's'}
-                          </p>
-                        ) : null}
-                        {message.status === 'failed' && message.operationId ? (
-                          <button
-                            type="button"
-                            className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-lime underline focus-lime"
-                            onClick={() =>
-                              void sendMessage({ id: message.operationId!, text: message.text })
-                            }
-                          >
-                            Retry this turn
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="max-w-xl py-2">
-                  <p className="text-base font-semibold text-white sm:text-lg">Start with whatever you already know.</p>
-                  <p className="intake-intro-copy mt-1 text-sm leading-relaxed text-white/60 sm:text-base">
-                    A sentence, a pasted brief, or a list of assets is enough. Details can come later.
-                  </p>
-                  {showExamples ? (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {[
-                        'We need launch content for Instagram.',
-                        'Four reels and one poster for our new drop.',
-                        'Help us scope a 3D product animation.',
-                      ].map((example) => (
-                        <button
-                          key={example}
-                          type="button"
-                          className="min-h-11 rounded-full border border-white/10 bg-white/[0.04] px-3.5 text-left text-sm text-white/75 hover:border-brand-lime/40 hover:text-white focus-lime"
-                          onClick={() => setComposer(example)}
-                        >
-                          {example}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-              {busy && busy !== 'Loading your saved brief' ? (
-                <div className="flex justify-start">
-                  <div className="rounded-2xl rounded-bl-md border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white/70">
-                    {busy}…
-                  </div>
-                </div>
-              ) : null}
-              <div ref={messagesEndRef} />
-            </div>
-
-            <div className="shrink-0 border-t border-white/10 bg-[#0c0d14]/95 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
-              {files.length ? (
-                <div className="mb-2 flex flex-wrap gap-2">
-                  {files.map((item) => (
-                    <span
-                      key={item.id}
-                      className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-3 pr-1 text-sm text-white/75"
-                    >
-                      <span className="max-w-[12rem] truncate sm:max-w-[18rem]">{item.file.name}</span>
-                      <span className="text-xs text-brand-cyan">{fileStatusLabel(item.status)}</span>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${item.file.name}`}
-                        onClick={() => setFiles((current) => current.filter((file) => file.id !== item.id))}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-lg text-white/55 hover:text-white focus-lime"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <div className="flex items-end gap-2">
-                <textarea
-                  value={composer}
-                  onChange={(event) => setComposer(event.target.value)}
-                  onCompositionStart={() => {
-                    composingRef.current = true;
-                  }}
-                  onCompositionEnd={() => {
-                    composingRef.current = false;
-                  }}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === 'Enter' &&
-                      !event.shiftKey &&
-                      !composingRef.current &&
-                      !event.nativeEvent.isComposing
-                    ) {
-                      event.preventDefault();
-                      void sendMessage();
-                    }
-                  }}
-                  rows={2}
-                  className="max-h-36 min-h-12 w-full resize-none rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3 text-base leading-relaxed text-white outline-none placeholder:text-white/35 focus:border-brand-lime/55 focus:ring-2 focus:ring-brand-lime/20 disabled:opacity-60 sm:text-sm"
-                  placeholder="Describe the work, paste a brief, or correct a detail…"
-                  aria-label="Message the brief assistant"
-                  disabled={!draft || Boolean(busy)}
-                />
-                <button
-                  type="button"
-                  className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-cyan/50 bg-brand-cyan text-white shadow-[0_4px_16px_rgba(56,194,214,0.28)] transition hover:brightness-110 focus-lime disabled:opacity-40"
-                  onClick={() => void sendMessage()}
-                  disabled={!canSend}
-                  aria-label={busy ? busy : 'Send'}
-                >
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="sr-only"
-                onChange={(event) => {
-                  queueFiles(Array.from(event.target.files ?? []));
-                  event.target.value = '';
-                }}
-              />
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className={toolButton}
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={!integrations?.uploadsConfigured || Boolean(busy)}
-                >
-                  Attach
-                </button>
-                <button
-                  type="button"
-                  className={toolButton}
-                  onClick={() => setInspirationOpen((value) => !value)}
-                  disabled={!recentPieces.length}
-                  aria-expanded={inspirationOpen}
-                >
-                  References
-                </button>
-                {driveFolderUrl ? (
-                  <a
-                    href={driveFolderUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={toolButton}
-                  >
-                    Drive folder
-                  </a>
-                ) : null}
-                <p className="hidden text-xs text-white/40 min-[900px]:block">
-                  Enter sends · Shift+Enter adds a line · 5 files, 50 MB total
-                </p>
-              </div>
-
-              {inspirationOpen ? (
-                <div className="mt-3 grid max-h-52 grid-cols-2 gap-2 overflow-y-auto border-t border-white/10 pt-3 sm:grid-cols-4">
-                  {recentPieces.map((piece) => (
-                    <button
-                      key={piece.id}
-                      type="button"
-                      className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] text-left hover:border-brand-lime/40 focus-lime"
-                      onClick={() => {
-                        const line = `I like ${piece.title}${piece.client ? ` for ${piece.client}` : ''} as a visual reference.`;
-                        setComposer((current) => (current.trim() ? `${current.trim()}\n${line}` : line));
-                        setInspirationOpen(false);
-                      }}
-                    >
-                      {piece.imageUrl ? (
-                        // Work-bank sources can be local or remote; the existing bank validates them.
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={piece.imageUrl}
-                          alt=""
-                          className="aspect-video w-full object-cover"
-                        />
-                      ) : null}
-                      <span className="block truncate px-2 py-2 text-xs text-white/75">
-                        {piece.title}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </section>
-
-          <aside className={`h-full min-h-0 ${pane === 'chat' ? 'hidden lg:flex' : 'flex'}`}>
-            <div className="brief-card flex min-h-0 w-full flex-1 flex-col overflow-hidden">
-              {briefPanel ?? (
-                <div className="grid flex-1 place-items-center px-6 text-center text-sm text-white/55">
-                  {busy === 'Loading your saved brief' ? 'Loading your saved brief…' : 'The brief will appear here.'}
-                </div>
-              )}
-            </div>
-          </aside>
-        </div>
-      </div>
-    </ClientPortalShell>
-  );
+      </>}
+    </div>
+  </ClientPortalShell>;
 }

@@ -62,6 +62,7 @@ const versionActionSchema = baseActionSchema.extend({
 
 const submitActionSchema = baseActionSchema.extend({
   action: z.literal('submit'),
+  expectedVersion: z.number().int().positive().optional(),
 }).strict();
 
 const actionSchema = z.discriminatedUnion('action', [
@@ -142,6 +143,12 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
   return response(await createConversationDraft(resolved.client.slug));
 }
 
+function ensureEditable(current: NonNullable<Awaited<ReturnType<typeof getConversationDraft>>>) {
+  if (['pending', 'confirmed', 'unknown'].includes(current.sync.status)) {
+    throw new Error('This brief is already in team review. Reload to see its status.');
+  }
+}
+
 async function handleMessage(
   client: Awaited<ReturnType<typeof getClientBySlug>> & {},
   body: z.infer<typeof messageActionSchema>
@@ -157,6 +164,7 @@ async function handleMessage(
   let baseBriefVersion = 0;
   let draft = await updateConversationDraft(client.slug, body.draftId, (current) => {
     if (hasProcessedOperation(current, body.operationId)) return current;
+    ensureEditable(current);
     const existing = current.messages.find((message) => message.operationId === body.operationId);
     if (existing) {
       existing.status = 'pending';
@@ -219,6 +227,10 @@ async function handleMessage(
       const clientMessage = current.messages.find((message) => message.id === messageId);
       if (clientMessage) clientMessage.status = 'sent';
 
+      if (['pending','confirmed','unknown'].includes(current.sync.status)) {
+        recordOperation(current, body.operationId);
+        return current;
+      }
       if (current.brief.version !== baseBriefVersion) {
         stale = true;
         appendMessage(current, {
@@ -278,11 +290,12 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   const body = parsed.data;
 
   try {
-    if (body.action === 'message') return handleMessage(client, body);
+    if (body.action === 'message') return await handleMessage(client, body);
 
     if (body.action === 'edit') {
       const draft = await updateConversationDraft(client.slug, body.draftId, (current) => {
         if (hasProcessedOperation(current, body.operationId)) return current;
+        ensureEditable(current);
         const next = reconcileConflicts(
           applyBriefPatch(current.brief, body.patch, {
             sourceRef: `edit_${body.operationId}`,
@@ -299,6 +312,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
 
     if (body.action === 'review') {
       const draft = await updateConversationDraft(client.slug, body.draftId, (current) => {
+        ensureEditable(current);
         if (current.brief.version !== body.expectedVersion) {
           throw new Error('The brief changed. Review the latest version.');
         }
@@ -311,6 +325,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
 
     if (body.action === 'approve') {
       const draft = await updateConversationDraft(client.slug, body.draftId, (current) => {
+        ensureEditable(current);
         if (current.brief.version !== body.expectedVersion) {
           throw new Error('The brief changed. Review the latest version.');
         }
@@ -329,6 +344,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     if (body.action === 'submit') {
       const draft = await submitConversationDraft({
         client,
+        expectedVersion: body.expectedVersion,
         draftId: body.draftId,
         operationId: body.operationId,
       });
@@ -340,4 +356,6 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     const status = /not found/i.test(message) ? 404 : /changed|review|approve|detail/i.test(message) ? 409 : 500;
     return NextResponse.json({ error: message }, { status });
   }
+
+  return NextResponse.json({ error: 'The brief update was not valid.' }, { status: 400 });
 }

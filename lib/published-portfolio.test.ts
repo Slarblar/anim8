@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { assemblePortfolio, originalPortfolio, validPortfolioParent } from './published-portfolio'
+import { DEFAULT_PLACEMENT, parseWorkInput, type WorkPiece, type WorkPlacement } from './work-bank'
+
+function piece(id: string, placement?: Partial<WorkPlacement>): WorkPiece {
+  return { id, title: 'Work ' + id, client: 'Studio', year: '2026', tags: ['animation'],
+    imageUrl: 'https://example.public.blob.vercel-storage.com/frame.webp', gumletUrl: '',
+    createdAt: '2026-01-01', updatedAt: '2026-01-01', stat: '',
+    ...(placement && { placement: { ...DEFAULT_PLACEMENT, ...placement } }) }
+}
+describe('Work Bank publishing', () => {
+  it('keeps legacy and unpublished pieces out of the public catalog', () => {
+    expect(assemblePortfolio([piece('old'),piece('draft',{})], [])).toEqual(originalPortfolio)
+  })
+  it('hides any number of seeded globe cards without changing the project index', () => {
+    const hidden = originalPortfolio.globe.map(p => p.id)
+    expect(new Set(hidden).size).toBe(hidden.length)
+    expect(assemblePortfolio([],hidden)).toEqual({projects: originalPortfolio.projects, globe: []})
+    expect(assemblePortfolio([],hidden.slice(1)).globe).toEqual([originalPortfolio.globe[0]])
+  })
+  it('publishes a standalone cover and ordered child modules independently of the globe', () => {
+    const parent = piece('parent',{ portfolio: 'project',category:'Animation' })
+    const still = piece('frame',{ portfolio: 'piece-parent',order:2,globe:true })
+    const film = {...piece('film',{ portfolio: 'piece-parent',order:1,format:'portrait' }),gumletUrl:'https://play.gumlet.io/embed/abc123'}
+    const catalog = assemblePortfolio([parent,still,film],[])
+    expect(catalog.projects[0].modules?.map(m=>m.id)).toEqual(['film','frame'])
+    expect(catalog.projects[0].modules?.[0].film).toMatchObject({id:'abc123',portrait:true})
+    expect(catalog.globe.at(-1)).toMatchObject({id:'piece-frame', galleryImages:[still.imageUrl], caseSlug:'piece-parent'})
+    expect(catalog.globe.some(g=>g.id==='piece-parent')).toBe(false)
+    const removed = assemblePortfolio([still,film],[])
+    expect(removed.projects.some(p=>p.slug==='piece-parent')).toBe(false)
+    expect(removed.globe.at(-1)?.caseSlug).toBeUndefined()
+  })
+  it('adds modules to an original case study without mutating its defaults', () => {
+    const item = piece('still',{portfolio:'sao-house'})
+    expect(assemblePortfolio([item],[]).projects.find(p=>p.slug==='sao-house')?.modules?.length).toBe(1)
+    expect(originalPortfolio.projects.find(p=>p.slug==='sao-house')?.modules).toBeUndefined()
+    expect(validPortfolioParent('missing',[])).toBe(false)
+    expect(validPortfolioParent('piece-self',[piece('self',{portfolio:'project'})],'self')).toBe(false)
+  })
+  it('validates placement fields and supports requests from older editors', () => {
+    expect(parseWorkInput(piece('old'))).not.toHaveProperty('placement')
+    expect(parseWorkInput(piece('invalid',{order:-1}))).toHaveProperty('error')
+    expect(parseWorkInput(piece('invalid',{portfolio:'../private'}))).toHaveProperty('error')
+  })
+})

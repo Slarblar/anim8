@@ -159,6 +159,15 @@ describe('conversational Asana handoff', () => {
     expect(memory.state.sync.status).toBe('confirmed');
   });
 
+  it('rejects a superseded approval or an in-flight submission before writing to Asana', async () => {
+    const adapter = { createParent: vi.fn(), createSubtask: vi.fn(), addComment: vi.fn() };
+    const input = { client, draftId: 'draft-1', operationId: 'second-tab', adapter };
+    await expect(submitConversationDraft({ ...input, expectedVersion: memory.state.brief.version - 1 })).rejects.toThrow(/changed/);
+    memory.state.sync.status = 'pending';
+    await expect(submitConversationDraft(input)).rejects.toThrow(/already/);
+    expect(adapter.createParent).not.toHaveBeenCalled();
+  });
+
   it('preserves successful writes and resumes only missing subtasks', async () => {
     let subtaskAttempt = 0;
     const adapter: ConversationAsanaAdapter = {

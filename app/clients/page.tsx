@@ -23,8 +23,7 @@ export default async function ClientsLoginPage() {
         <p className={portalEyebrow}>Client portal</p>
         <h1 className={`${portalPageTitle} mt-2 min-[480px]:mt-3`}>Welcome back</h1>
         <p className={`${portalBody} mt-2 min-[480px]:mt-3 max-w-2xl`}>
-          Enter your email and we&apos;ll send a link to your projects. Direct links you
-          already have still work.
+          Open your workspace to brief the studio, review cuts, and check project progress.
         </p>
       </div>
       <Suspense fallback={null}>

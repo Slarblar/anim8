@@ -7,7 +7,7 @@ import { GlobeWorkModal, type GlobeWorkGalleryState } from './GlobeWorkModal'
 import { GLOBE_PORTFOLIO_ITEMS, type GlobePortfolioItem } from '@/lib/globe-portfolio-items'
 
 type GlobeItem = GlobePortfolioItem
-const ITEMS: GlobeItem[] = GLOBE_PORTFOLIO_ITEMS
+
 
 // Proxy route — serves the thumbnail from same origin, bypassing CDN CORS restrictions
 const GUMLET_THUMB = (id: string) => `/api/thumb?id=${id}`
@@ -131,7 +131,7 @@ function drawAbstract(ctx: CanvasRenderingContext2D, w: number, h: number, accen
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
-export function GlobeWork() {
+export function GlobeWork({ pairedOpening = false, items = GLOBE_PORTFOLIO_ITEMS }: { pairedOpening?: boolean; items?: GlobeItem[] } = {}) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [globeGallery, setGlobeGallery] = useState<GlobeWorkGalleryState>(null)
   const setGlobeGalleryRef = useRef(setGlobeGallery)
@@ -139,12 +139,11 @@ export function GlobeWork() {
 
   useEffect(() => {
     const wrap = wrapRef.current
-    if (!wrap) return
+    if (!wrap || !items.length) return
     const root = wrap
 
     let destroyed = false
     let animId = 0
-    let threeRenderer: THREEType.WebGLRenderer | null = null
     const disposables: Array<{ dispose: () => void }> = []
 
     async function boot() {
@@ -162,15 +161,15 @@ export function GlobeWork() {
       }
       const GAP_FACTOR = isMobile ? 1.42 : 1.38
       const CORNER_R   = 0.06
-      const N          = ITEMS.length
+      const N          = items.length
 
       function computeRadius() {
         let sum = 0
-        for (const item of ITEMS) {
+        for (const item of items) {
           const d = CARD[item.format]
           sum += Math.max(d.w, d.h)
         }
-        return (sum / ITEMS.length) * GAP_FACTOR * Math.sqrt(ITEMS.length / (4 * Math.PI))
+        return (sum / items.length) * GAP_FACTOR * Math.sqrt(items.length / (4 * Math.PI))
       }
       // Slightly smaller “globe” so tether arcs sit clearly inside the card shell (curve stays a true great circle)
       const SPHERE_SCALE = 0.92
@@ -184,11 +183,10 @@ export function GlobeWork() {
         const rh_ = Math.max(1, stageRoot.clientHeight)
         const aspect = rw_ / rh_
         const fovRad = (isMobile ? 50 : 46) * Math.PI / 180
-        let neededZ = (RADIUS * 1.15) / Math.tan(fovRad / 2)
-        if (aspect < 0.65) neededZ *= 1.15
-        // Pull back on mobile so the globe reads smaller in the (shorter) wrap — touch target is only modestly larger than the sphere
-        if (isMobile) neededZ *= 1.18
-        return neededZ
+        const halfAngle = Math.atan(Math.tan(fovRad / 2) * Math.min(1, aspect))
+        const edge = Math.max(...Object.values(CARD).map(d => Math.hypot(d.w, d.h) / 2)) * 1.055
+        const outerRadius = Math.hypot(RADIUS, edge)
+        return outerRadius * 1.035 / Math.sin(halfAngle)
       }
 
       // ── Texture helpers ──────────────────────────────────────
@@ -297,7 +295,7 @@ export function GlobeWork() {
         const PAD = 18
         const titleSize = isP ? 17 : 21
         const lh        = isP ? 23 : 27
-        ctx.font      = `900 ${titleSize}px 'Jost',sans-serif`
+        ctx.font      = `900 ${titleSize}px 'Studio Jost','Jost',sans-serif`
         ctx.fillStyle = '#ffffff'
         ctx.textAlign = 'left'
         const words = item.title.toUpperCase().split(' ')
@@ -319,7 +317,7 @@ export function GlobeWork() {
 
         const labelY = titleTop - 26
         ctx.fillStyle = rgba(item.accent, 0.9)
-        ctx.font      = `700 11px 'Jost',sans-serif`
+        ctx.font      = `700 11px 'Studio Jost','Jost',sans-serif`
         ctx.textAlign = 'left'
         ctx.fillText(item.label.toUpperCase(), PAD, labelY)
 
@@ -507,43 +505,29 @@ export function GlobeWork() {
       // ── Pre-load Gumlet thumbnails (CORS-safe, 6s timeout per image) ──
       const thumbMap = new Map<number, HTMLImageElement>()
       await Promise.all(
-        ITEMS.map((item, idx) => {
-          const thumbUrl = item.galleryImages?.[0] ?? (item.gumletId ? GUMLET_THUMB(item.gumletId) : null)
+        items.map((item, idx) => {
+          const thumbUrl = item.id.startsWith('piece-') ? item.globeArt :
+            item.galleryImages?.[0] ?? (item.gumletId ? `/studio/globe/${item.gumletId}.webp` : item.globeArt)
           if (!thumbUrl) return Promise.resolve()
           return new Promise<void>((resolve) => {
             const img = new Image()
+            img.crossOrigin = 'anonymous'
             const timer = setTimeout(resolve, 6000)
             img.onload  = () => { clearTimeout(timer); thumbMap.set(idx, img); resolve() }
-            img.onerror = () => { clearTimeout(timer); resolve() }
+            img.onerror = () => {
+              const backup = item.globeArt || (item.gumletId ? GUMLET_THUMB(item.gumletId) : null)
+              if (backup && !img.src.endsWith(backup)) {
+                img.onerror = () => { clearTimeout(timer); resolve() }
+                img.src = backup
+              } else { clearTimeout(timer); resolve() }
+            }
             img.src = thumbUrl
           })
         })
       )
       if (destroyed) return
 
-      // Resolve HLS URLs from Gumlet embed pages (JSON-LD contentUrl) so gumletId alone enables hover previews.
-      const hlsByGumletId = new Map<string, string>()
-      const uniqueGumletIds = [
-        ...new Set(ITEMS.map((it) => it.gumletId).filter((x): x is string => Boolean(x))),
-      ]
-      await Promise.all(
-        uniqueGumletIds.map(async (gid) => {
-          if (destroyed) return
-          try {
-            const r = await fetch(`/api/gumlet-playback?id=${encodeURIComponent(gid)}`)
-            if (!r.ok) return
-            const j = (await r.json()) as { hls?: string | null }
-            if (typeof j.hls === 'string' && j.hls.length > 0) {
-              hlsByGumletId.set(gid, j.hls)
-            }
-          } catch {
-            /* ignore */
-          }
-        }),
-      )
-      if (destroyed) return
-
-      // Silent card previews (muted + playsInline — required for autoplay). HLS (.m3u8) uses hls.js on Chromium.
+      // Build the original card textures immediately. Only a hovered film needs a stream.
       const videoMap = new Map<number, HTMLVideoElement>()
       const globeCardHlsByVideo = new WeakMap<HTMLVideoElement, import('hls.js').default>()
 
@@ -555,6 +539,7 @@ export function GlobeWork() {
             return
           }
           const { default: Hls } = await import('hls.js')
+          if (destroyed) return
           if (Hls.isSupported()) {
             const hls = new Hls({
               maxBufferLength: 10,
@@ -570,54 +555,23 @@ export function GlobeWork() {
         v.src = url
       }
 
-      await Promise.all(
-        ITEMS.map((item, idx) => {
-          const previewUrl =
-            resolveGlobeCardStreamFromConfig(item)
-            ?? (item.gumletId ? hlsByGumletId.get(item.gumletId) ?? null : null)
-          if (!previewUrl) return Promise.resolve()
-          return new Promise<void>((resolve) => {
-            let settled = false
-            const finish = () => {
-              if (settled) return
-              settled = true
-              resolve()
-            }
-            const v = document.createElement('video')
-            v.muted = true
-            v.defaultMuted = true
-            v.loop = true
-            v.autoplay = true
-            v.playsInline = true
-            v.setAttribute('playsinline', '')
-            v.setAttribute('webkit-playsinline', '')
-            v.preload = 'auto'
-            void (async () => {
-              try {
-                await attachCardVideoStream(v, previewUrl)
-              } catch {
-                finish()
-                return
-              }
-              const timer = setTimeout(finish, 20000)
-              let mediaReady = false
-              const markReady = () => {
-                if (mediaReady) return
-                mediaReady = true
-                clearTimeout(timer)
-                v.pause()
-                v.currentTime = 0
-                videoMap.set(idx, v)
-                finish()
-              }
-              v.addEventListener('loadeddata', markReady, { once: true })
-              v.addEventListener('canplay', markReady, { once: true })
-              v.addEventListener('error', () => { clearTimeout(timer); finish() }, { once: true })
-            })()
-          })
-        }),
-      )
-      if (destroyed) return
+      for (const [idx, item] of items.entries()) {
+        if (!item.gumletId && !resolveGlobeCardStreamFromConfig(item)) continue
+        const v = document.createElement('video')
+        v.muted = v.defaultMuted = v.loop = v.playsInline = true
+        v.preload = 'none'
+        videoMap.set(idx, v)
+      }
+      async function preparePreview(item: GlobeItem, v: HTMLVideoElement) {
+        let url = resolveGlobeCardStreamFromConfig(item)
+        if (!url && item.gumletId) {
+          const gid = item.gumletId
+          const response = await fetch(`/api/gumlet-playback?id=${encodeURIComponent(gid)}`)
+          if (response.ok) url = (await response.json()).hls || null
+        }
+        if (url && !destroyed) await attachCardVideoStream(v, url)
+        return Boolean(url) && !destroyed
+      }
 
       // Wait for fonts before drawing card textures
       await document.fonts.ready
@@ -634,21 +588,26 @@ export function GlobeWork() {
       const rw = Math.max(1, stageRoot.clientWidth)
       const rh = Math.max(1, stageRoot.clientHeight)
 
-      const renderer = new THREE.WebGLRenderer({
-        canvas: globeCanvas,
-        antialias: !isMobile,
-        alpha: false,
-        powerPreference: 'high-performance',
-      })
-      threeRenderer = renderer
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+      const options = { antialias: !isMobile, alpha: false, powerPreference: 'high-performance' as const }
+      const backdrop = getComputedStyle(root).getPropertyValue('--globe-background').trim() || '#000'
+      const context = globeCanvas.getContext('webgl2', options)
+      let renderer: THREEType.WebGLRenderer | import('./GlobeCssRenderer').GlobeCssRenderer
+      if (context) {
+        const gl = new THREE.WebGLRenderer({ canvas: globeCanvas, ...options })
+        gl.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+        gl.setClearColor(backdrop, 1)
+        gl.toneMapping = THREE.ACESFilmicToneMapping
+        gl.toneMappingExposure = 1.1
+        renderer = gl
+      } else {
+        const { GlobeCssRenderer } = await import('./GlobeCssRenderer')
+        if (destroyed) return
+        renderer = new GlobeCssRenderer(globeCanvas)
+      }
       renderer.setSize(rw, rh)
-      renderer.setClearColor(0x1e1f2e, 1)
-      renderer.toneMapping = THREE.ACESFilmicToneMapping
-      renderer.toneMappingExposure = 1.1
 
       const scene = new THREE.Scene()
-      scene.fog = new THREE.FogExp2(0x1e1f2e, isMobile ? 0.008 : 0.011)
+      scene.fog = new THREE.FogExp2(backdrop, isMobile ? 0.008 : 0.011)
 
       const FOV    = isMobile ? 50 : 46
       const camera = new THREE.PerspectiveCamera(FOV, rw / rh, 0.1, 200)
@@ -736,7 +695,7 @@ export function GlobeWork() {
       }
       const slots: GlobeSlot[] = []
       for (let i = 0; i < N; i++) {
-        const dim = CARD[ITEMS[i].format]
+        const dim = CARD[items[i].format]
         const phi   = Math.acos(1 - 2 * (i + 0.5) / N)
         const theta = Math.PI * (1 + Math.sqrt(5)) * i
         const pos   = new THREE.Vector3(
@@ -773,7 +732,7 @@ export function GlobeWork() {
       const arcSamplePool: THREEType.Vector3[] = []
 
       for (let i = 0; i < N; i++) {
-        const item = ITEMS[i]
+        const item = items[i]
         const { pos, out, rt, nu, dim, bottom } = slots[i]
 
         const geo = new THREE.PlaneGeometry(dim.w, dim.h)
@@ -806,22 +765,27 @@ export function GlobeWork() {
         let globeCardPlayback: { start: () => void; stop: () => void } | undefined
         if (previewVid) {
           const thumbLoaded = Boolean(thumbMap.get(i))
+          let stream: Promise<boolean> | undefined
+          let requested = false
           globeCardPlayback = {
             start: () => {
-              let kicked = false
-              const kick = () => {
-                if (kicked) return
-                kicked = true
-                cardBundle.startPreviewPump()
-                cardBundle.paintVideoFrame()
-              }
-              previewVid.addEventListener('playing', kick, { once: true })
-              void previewVid.play().then(() => { if (!previewVid.paused) kick() }).catch(() => {})
+              requested = true
+              stream ??= preparePreview(item, previewVid).catch(() => false)
+              void stream.then(async ready => {
+                if (!ready || destroyed || !requested) return
+                try {
+                  await previewVid.play()
+                  if (!requested || destroyed || previewVid.paused) return
+                  cardBundle.startPreviewPump()
+                  cardBundle.paintVideoFrame()
+                } catch { /* The thumbnail remains available when playback is blocked. */ }
+              })
             },
             stop: () => {
+              requested = false
               cardBundle.stopPreviewPump()
               previewVid.pause()
-              previewVid.currentTime = 0
+              if (previewVid.readyState > 0) previewVid.currentTime = 0
               if (thumbLoaded) {
                 cardBundle.paintAsThumbnail()
               } else {
@@ -924,13 +888,24 @@ export function GlobeWork() {
         }
       }
 
+      // Frame the same two Sao House cards visible in the original homepage reference.
+      const upper = items.findIndex(item => item.title === 'Character Universe')
+      const lower = items.findIndex(item => item.title === 'Character Design')
+      if (pairedOpening && upper >= 0 && lower >= 0) {
+        const center = slots[upper].out.clone().add(slots[lower].out).normalize()
+        const axis = new THREE.Vector3(0, 0, 1)
+        group.quaternion.setFromUnitVectors(center, axis)
+        const up = slots[upper].out.clone().applyQuaternion(group.quaternion)
+        group.rotateOnWorldAxis(axis, Math.atan2(up.x, up.y) - 0.13)
+      }
+
       renderer.compile(scene, camera)
 
       // Update count display
       const countEl = root.querySelector<HTMLElement>('#globe-count')
       if (countEl) {
-        const lC = ITEMS.filter(x => x.format === 'landscape').length
-        const pC = ITEMS.filter(x => x.format === 'portrait').length
+        const lC = items.filter(x => x.format === 'landscape').length
+        const pC = items.filter(x => x.format === 'portrait').length
         countEl.textContent = `${lC} 16:9  ·  ${pC} 9:16`
       }
 
@@ -1004,6 +979,8 @@ export function GlobeWork() {
         }
       }
       const onMouseUp = (e: MouseEvent) => {
+        if (!isDragging) return
+        updateHover(e.clientX, e.clientY)
         globeCanvas.classList.remove('dragging'); isDragging = false
         const dx = e.clientX - downMx, dy = e.clientY - downMy
         if (Math.sqrt(dx * dx + dy * dy) < 8 && hoveredMesh) {
@@ -1222,6 +1199,7 @@ export function GlobeWork() {
       const keyDir  = new THREE.Vector3(5, 8, 7).normalize()
       const _tmpV3  = new THREE.Vector3()  // reusable scratch — avoids per-frame allocation
 
+      const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
       function animate() {
         animId = requestAnimationFrame(animate)
         const dt = Math.min(clock.getDelta(), 0.05)
@@ -1262,7 +1240,7 @@ export function GlobeWork() {
           // Very slow X-axis centering — drifts back toward equatorial over ~60s
           group.rotation.x += (-group.rotation.x) * (0.00035 * dt * 60)
           // Satellite orbit auto-rotation — ~5.5 min/rev desktop; ~30% faster on mobile
-          group.rotation.y += 0.00032 * (isMobile ? 1.3 : 1) * (dt * 60)
+          if (!motionPreference.matches) group.rotation.y += 0.00032 * (isMobile ? 1.3 : 1) * (dt * 60)
         }
 
         const hoverActive = hoveredMesh !== null
@@ -1316,18 +1294,26 @@ export function GlobeWork() {
 
         renderer.render(scene, camera)
       }
+      let inView = true
       const onVisibilityChange = () => {
-        if (document.hidden) {
+        if (document.hidden || !inView) {
           cancelAnimationFrame(animId)
           animId = 0
-        } else {
+          prevHoverForPreview?.userData.globeCardPlayback?.stop()
+          prevHoverForPreview = hoveredMesh = null
+        } else if (!animId) {
           clock.getDelta()
-          if (animId === 0) animate()
+          animate()
         }
       }
+      const visibility = new IntersectionObserver(entries => {
+        inView = entries[0].isIntersecting
+        onVisibilityChange()
+      })
+      visibility.observe(stageRoot)
       document.addEventListener('visibilitychange', onVisibilityChange)
-
       animate()
+      root.dataset.sceneReady = 'true'
 
       // ── Resize ───────────────────────────────────────────────
       const onResize = () => {
@@ -1345,6 +1331,7 @@ export function GlobeWork() {
       // ── Cleanup ──────────────────────────────────────────────
       return () => {
         cancelAnimationFrame(animId)
+        visibility.disconnect()
         document.removeEventListener('visibilitychange', onVisibilityChange)
         globeCanvas.removeEventListener('mousedown',  onMouseDown)
         globeCanvas.removeEventListener('pointerleave', onPointerLeave)
@@ -1370,10 +1357,10 @@ export function GlobeWork() {
       destroyed = true
       cleanupFn?.()
       if (animId) cancelAnimationFrame(animId)
-      threeRenderer = null
     }
-  }, [])
+  }, [pairedOpening, items])
 
+  if (!items.length) return <p className="s-wrap">No work is currently on the globe.</p>
   return (
     <div ref={wrapRef} className="globe-work-wrap">
       {/* Header first in DOM: on mobile it stacks above the stage; on desktop it still overlays (absolute + z-index). */}

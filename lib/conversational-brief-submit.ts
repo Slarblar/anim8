@@ -240,6 +240,7 @@ export async function submitConversationDraft(input: {
   client: ClientRecord;
   draftId: string;
   operationId: string;
+  expectedVersion?: number;
   adapter?: ConversationAsanaAdapter;
 }): Promise<ConversationDraft> {
   const adapter = input.adapter ?? liveAsanaAdapter;
@@ -255,6 +256,12 @@ export async function submitConversationDraft(input: {
 
   const submissionId = draft.sync.submissionId ?? `request_${draft.id}`;
   draft = await updateConversationDraft(input.client.slug, input.draftId, (current) => {
+    if (input.expectedVersion !== undefined && current.brief.version !== input.expectedVersion) {
+      throw new Error('The brief changed. Review the latest draft before sending.');
+    }
+    if (current.sync.status === 'pending' || current.sync.status === 'unknown' || current.sync.status === 'confirmed') {
+      throw new Error('This request is already being sent or received. Reload for the latest status.');
+    }
     if (current.approvedVersion !== current.brief.version) {
       throw new Error('The brief changed after approval.');
     }

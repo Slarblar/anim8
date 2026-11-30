@@ -29,7 +29,6 @@ export default async function SlcScoopPage({ searchParams }: PageProps) {
         displayName="SLC Scoop"
         driveFolderUrl={client.driveFolderUrl}
         initialPieces={pieces}
-        showExamples={process.env.NODE_ENV === 'development'}
         returnHref="/slcscoop"
         returnLabel="← Posts"
       />

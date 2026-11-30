@@ -42,7 +42,7 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[]): Publi
       parent.modules.push({ id: piece.id, title: piece.title, description: placement.description, image,
         film: filmId ? { id: filmId, title: piece.title, portrait: placement.format === 'portrait' } : undefined })
     }
-    // A standalone project is selected work. The globe checkbox features anything else.
+    // The globe is the full portfolio, not the homepage Selected work row.
     if (placement.globe || placement.portfolio === 'project') {
       fromBank.push({ id: projectSlug(piece.id), title: piece.title, label: piece.client || 'Anim-8',
         format: placement.format, desc: placement.description, accent: '#7cc142', style: 0,

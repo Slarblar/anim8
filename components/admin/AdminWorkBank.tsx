@@ -242,7 +242,7 @@ export function AdminWorkBank() {
       <div>
         <h1 className={adminSectionTitle}>Work bank</h1>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          Add stills or Gumlet films for the brief builder. Choose where each piece appears on the studio website.
+          Add stills or Gumlet films for the brief builder. The homepage Selected work row is a fixed set of four projects. This bank does not change it. The globe is the full portfolio, shown in 3D on the homepage and in the gallery.
         </p>
       </div>
 
@@ -252,7 +252,7 @@ export function AdminWorkBank() {
       <section className={adminCard}>
         <details>
           <summary className="cursor-pointer font-bold text-white">Original globe cards</summary>
-          <p className={`${adminBody} my-3`}>Choose which original pieces appear on the homepage globe and in the 3D gallery.</p>
+          <p className={`${adminBody} my-3`}>These are the original globe cards, not the Selected work row. Uncheck one to take it off the globe and the 3D gallery.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {GLOBE_PORTFOLIO_ITEMS.map(card => (
               <label key={card.id} className="flex items-center gap-2 rounded border border-white/10 p-3 text-sm text-white">
@@ -391,11 +391,12 @@ export function AdminWorkBank() {
             </fieldset>
             <fieldset className="grid gap-3 border-t border-white/10 pt-3">
               <legend className={adminLabel}>Website publishing</legend>
+              <p className="text-xs text-text-muted">Selected work stays as the four homepage features. Publishing here adds to the work index, and a standalone project also joins the globe.</p>
               <label className="flex items-center gap-2 text-sm text-white">
                 <input type="checkbox" className={adminCheckbox} checked={draft.placement.globe}
                   onChange={e => place({ globe: e.target.checked })} /> Show on the globe
               </label>
-              <p className="text-xs text-text-muted">A standalone project is added to the selected work globe. Use the checkbox to feature any other piece.</p>
+              <p className="text-xs text-text-muted">Use this to put a piece on the globe without making it a project, or to feature a module beside its case study.</p>
               <label className={adminLabel}>Portfolio placement
                 <select className={adminInput} value={draft.placement.portfolio} onChange={e => place({ portfolio: e.target.value })}>
                   <option value="">Off the portfolio</option>

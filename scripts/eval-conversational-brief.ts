@@ -73,7 +73,8 @@ async function main() {
   assert(reels?.quantity.value === 4, 'mixed request did not retain four reels');
   assert(poster?.quantity.value === 1, 'mixed request did not retain one poster design');
   assert(poster.variants.length === 2, 'poster did not retain PNG and JPEG as two variants');
-  assert(first.readyForReview, 'complete mixed request did not offer review');
+  assert(first.readyForReview === false, 'complete request skipped the reference-link question');
+  assert(/reference/i.test(first.reply), 'complete request did not ask for reference links');
 
   const correction = message('message-2', 'Actually, make the reels six and deliver them at exactly 60 fps.');
   const second = await runConversationTurn({

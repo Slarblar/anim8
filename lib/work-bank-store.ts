@@ -3,12 +3,13 @@ import 'server-only';
 import { customAlphabet } from 'nanoid';
 import { getKv } from './kv';
 import { validPortfolioParent, isCatalogPieceId, missingCatalogPieces } from './published-portfolio';
-import { isWorkTag, type WorkInput, type WorkPiece } from './work-bank';
+import { isWorkTag, type WorkInput, type WorkPiece, type WorkTagDef, customTagFromLabel, isBuiltinTag } from './work-bank';
 
 const KEY = 'work-bank:pieces';
 const REVISION = 'work-bank:revision';
 const HIDDEN = 'work-bank:hidden-globe';
 const DISMISSED = 'work-bank:catalog-dismissed';
+const TAGS = 'work-bank:tags';
 const newId = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 12);
 
 function records(raw: unknown): WorkPiece[] {
@@ -21,8 +22,21 @@ function records(raw: unknown): WorkPiece[] {
     .map(piece => ({ ...piece, stat: typeof piece.stat === 'string' ? piece.stat : '' }));
 }
 
+function tagRecords(raw: unknown): WorkTagDef[] {
+  if (!Array.isArray(raw)) return [];
+  const tags: WorkTagDef[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as { id?: unknown; label?: unknown };
+    if (typeof row.id !== 'string' || typeof row.label !== 'string' || !isWorkTag(row.id) || isBuiltinTag(row.id)) continue;
+    if (tags.some((tag) => tag.id === row.id)) continue;
+    tags.push({ id: row.id, label: row.label.replace(/\s+/g, ' ').trim().slice(0, 32) });
+  }
+  return tags;
+}
+
 export async function readWorkBank() {
-  const [raw, hidden, dismissed] = await getKv().pipeline().get(KEY).smembers(HIDDEN).smembers(DISMISSED).exec<[unknown, string[] | null, string[] | null]>();
+  const [raw, hidden, dismissed, tagRaw] = await getKv().pipeline().get(KEY).smembers(HIDDEN).smembers(DISMISSED).get(TAGS).exec<[unknown, string[] | null, string[] | null, unknown]>();
   const hiddenList = hidden ?? [];
   const dismissedList = dismissed ?? [];
   let pieces = records(raw);
@@ -32,7 +46,18 @@ export async function readWorkBank() {
       return list;
     });
   }
-  return { pieces, hidden: hiddenList, dismissed: dismissedList };
+  return { pieces, hidden: hiddenList, dismissed: dismissedList, tags: tagRecords(tagRaw) };
+}
+
+export async function addWorkTag(label: string): Promise<WorkTagDef | { error: string }> {
+  const parsed = customTagFromLabel(label);
+  if ('error' in parsed) return parsed;
+  if (isBuiltinTag(parsed.id)) return parsed;
+  const current = tagRecords(await getKv().get(TAGS));
+  const existing = current.find((tag) => tag.id === parsed.id);
+  if (existing) return existing;
+  await getKv().set(TAGS, [...current, parsed]);
+  return parsed;
 }
 
 export async function setOriginalGlobeVisible(id: string, visible: boolean) {

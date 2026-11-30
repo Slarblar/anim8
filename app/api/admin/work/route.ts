@@ -8,9 +8,9 @@ export async function GET() {
   if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {
-    const { pieces, hidden } = await readWorkBank();
+    const { pieces, hidden, tags } = await readWorkBank();
     pieces.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-    return NextResponse.json({ pieces, hidden }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ pieces, hidden, tags }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return NextResponse.json({ error: 'Could not load the work bank.' }, { status: 503 });
   }

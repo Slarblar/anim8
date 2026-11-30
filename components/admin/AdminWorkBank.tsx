@@ -21,7 +21,10 @@ import {
 import {
   DEFAULT_PLACEMENT,
   type WorkPlacement,
+  type WorkTagDef,
   WORK_TAGS,
+  isBuiltinTag,
+  isWorkTag,
   pieceCaption,
   pieceStill,
   workTagLabel,
@@ -86,6 +89,8 @@ async function uploadStill(file: File): Promise<string> {
 
 export function AdminWorkBank() {
   const [pieces, setPieces] = useState<WorkPiece[]>([]);
+  const [customTags, setCustomTags] = useState<WorkTagDef[]>([]);
+  const [tagName, setTagName] = useState('');
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'convert' | 'save' | null>(null);
@@ -99,9 +104,10 @@ export function AdminWorkBank() {
     setError(null);
     try {
       const res = await fetch('/api/admin/work', { cache: 'no-store' });
-      const data = (await res.json().catch(() => ({}))) as { pieces?: WorkPiece[]; hidden?: string[]; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { pieces?: WorkPiece[]; tags?: WorkTagDef[]; error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Could not load the work bank.');
       setPieces(Array.isArray(data.pieces) ? data.pieces : []);
+      setCustomTags(Array.isArray(data.tags) ? data.tags.filter((tag) => tag && isWorkTag(tag.id) && !isBuiltinTag(tag.id)) : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the work bank.');
     } finally {
@@ -147,6 +153,29 @@ export function AdminWorkBank() {
       ...current,
       tags: current.tags.includes(tag) ? current.tags.filter((item) => item !== tag) : [...current.tags, tag],
     }));
+  }
+
+  async function addTag() {
+    const label = tagName.trim();
+    if (!label || busy) return;
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/work/tags', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ label }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { tag?: WorkTagDef; error?: string };
+      if (!res.ok || !data.tag) throw new Error(data.error ?? 'Could not add that tag.');
+      const tag = data.tag;
+      if (!isBuiltinTag(tag.id)) {
+        setCustomTags((current) => current.some((item) => item.id === tag.id) ? current : [...current, tag]);
+      }
+      setDraft((current) => current.tags.includes(tag.id) ? current : { ...current, tags: [...current.tags, tag.id] });
+      setTagName('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add that tag.');
+    }
   }
 
   async function save() {
@@ -215,6 +244,13 @@ export function AdminWorkBank() {
     ...pieces.filter(p => p.id !== draft.id && p.placement?.portfolio === 'project')
       .map(p => ({ slug: projectSlug(p.id), title: p.title }))];
   const still = previewUrl || pieceStill(draft);
+  const tagChoices: WorkTagDef[] = [
+    ...WORK_TAGS,
+    ...customTags.filter((tag) => !isBuiltinTag(tag.id)),
+  ];
+  for (const id of [...draft.tags, ...pieces.flatMap((piece) => piece.tags)]) {
+    if (!tagChoices.some((tag) => tag.id === id)) tagChoices.push({ id, label: workTagLabel(id, customTags) });
+  }
 
   return (
     <div className="grid gap-8">
@@ -330,7 +366,7 @@ export function AdminWorkBank() {
             <fieldset>
               <legend className={adminLabel}>Tags</legend>
               <div className="flex flex-wrap gap-2">
-                {WORK_TAGS.map((tag) => {
+                {tagChoices.map((tag) => {
                   const on = draft.tags.includes(tag.id);
                   return (
                     <label
@@ -349,6 +385,25 @@ export function AdminWorkBank() {
                     </label>
                   );
                 })}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <input
+                  className={adminInput}
+                  value={tagName}
+                  maxLength={32}
+                  placeholder="New tag"
+                  aria-label="New tag"
+                  onChange={(event) => setTagName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void addTag();
+                    }
+                  }}
+                />
+                <button type="button" className={adminBtnSecondary} disabled={!tagName.trim()} onClick={() => void addTag()}>
+                  Add tag
+                </button>
               </div>
             </fieldset>
             <fieldset className="grid gap-3 border-t border-white/10 pt-3">
@@ -443,7 +498,7 @@ export function AdminWorkBank() {
                     <strong className="block text-sm text-white">{piece.title}</strong>
                     <p className="mt-1 text-xs text-text-muted">{pieceCaption(piece) || 'No client or year'}</p>
                   </div>
-                  <p className="text-[11px] text-text-muted">{piece.tags.map(workTagLabel).join(' · ')}</p>
+                  <p className="text-[11px] text-text-muted">{piece.tags.map((tag) => workTagLabel(tag, customTags)).join(' · ')}</p>
                   <p className="text-xs text-text-muted">{(() => {
                     const globe = piece.placement?.globe ? 'Globe' : '';
                     const link = piece.placement?.portfolio || '';

@@ -16,9 +16,31 @@ export const WORK_TAGS = [
   { id: 'design', label: 'Design' },
 ] as const;
 
-export type WorkTag = (typeof WORK_TAGS)[number]['id'];
+export type WorkTag = string;
 
-const TAG_IDS = new Set<string>(WORK_TAGS.map((tag) => tag.id));
+const TAG_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export type WorkTagDef = { id: string; label: string };
+
+export function isWorkTag(value: string): value is WorkTag {
+  return value.length <= 40 && TAG_ID.test(value);
+}
+
+/** Turn an admin-typed name into a tag. Built-in names return the existing tag. */
+export function customTagFromLabel(label: string): WorkTagDef | { error: string } {
+  const trimmed = label.replace(/\s+/g, ' ').trim();
+  if (trimmed.length < 2 || trimmed.length > 32) return { error: 'Tag names should be 2–32 characters.' };
+  const id = trimmed
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  if (!isWorkTag(id)) return { error: 'Use letters and numbers for the tag.' };
+  const builtin = WORK_TAGS.find((tag) => tag.id === id || tag.label.toLowerCase() === trimmed.toLowerCase());
+  if (builtin) return { id: builtin.id, label: builtin.label };
+  return { id, label: trimmed };
+}
 
 export type WorkPlacement = {
   globe: boolean;
@@ -119,12 +141,15 @@ const CATEGORY_INSPO_TAGS: Record<string, WorkTag[]> = {
 const CATEGORY_TAG_WEIGHT = 8;
 const SERVICE_TAG_WEIGHT = 3;
 
-export function workTagLabel(id: string): string {
-  return WORK_TAGS.find((tag) => tag.id === id)?.label ?? id;
+export function workTagLabel(id: string, extra?: WorkTagDef[]): string {
+  const catalog = Array.isArray(extra) ? extra : undefined;
+  return catalog?.find((tag) => tag.id === id)?.label
+    ?? WORK_TAGS.find((tag) => tag.id === id)?.label
+    ?? id.split('-').map((word) => (word.length <= 3 ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1))).join(' ');
 }
 
-export function isWorkTag(value: string): value is WorkTag {
-  return TAG_IDS.has(value);
+export function isBuiltinTag(id: string): boolean {
+  return WORK_TAGS.some((tag) => tag.id === id);
 }
 
 export function gumletIdFromUrl(url: string): string | null {
@@ -184,7 +209,7 @@ export function parseWorkInput(raw: unknown): WorkInput | { error: string } {
   const gumletUrl = typeof body.gumletUrl === 'string' ? body.gumletUrl.trim() : '';
   const stat = typeof body.stat === 'string' ? body.stat.replace(/\s+/g, ' ').trim() : '';
   const tags = Array.isArray(body.tags)
-    ? [...new Set(body.tags.filter((tag): tag is WorkTag => typeof tag === 'string' && isWorkTag(tag)))]
+    ? [...new Set(body.tags.filter((tag): tag is WorkTag => typeof tag === 'string' && isWorkTag(tag.trim())).map((tag) => tag.trim()))]
     : [];
 
   if (!title || title.length > 120) return { error: 'Add a project title (120 characters or fewer).' };

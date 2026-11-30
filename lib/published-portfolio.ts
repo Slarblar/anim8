@@ -94,7 +94,7 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[], dismis
     if (piece.placement!.portfolio !== 'project') continue
     const { category, description, format } = piece.placement!
     const id = gumletIdFromUrl(piece.gumletUrl)
-    const discipline = piece.tags.map(workTagLabel).join(' · ')
+    const discipline = piece.tags.map((tag) => workTagLabel(tag)).join(' · ')
     custom.push({
       fromBank: true, slug: projectSlug(piece.id), title: piece.title, client: piece.client || 'Anim-8',
       category, discipline, role: discipline, introduction: description, image: pieceStill(piece),

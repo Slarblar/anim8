@@ -514,7 +514,7 @@ export function ConversationalBriefBuilder({
               <span className="room-chat-icon"><FiMessageSquare size={26} aria-hidden /></span>
               <p className="room-kicker">Anim-8 AI assistant</p>
               <h2>What are you working on?</h2>
-              <p>Tell me what you want to make or achieve. I’ll help shape it into a brief you can review before sending.</p>
+              <p>Talk it through with me. I’ll shape it into a brief the studio can use as the benchmark for the project.</p>
               {readyToType && <div className="room-starters">{[
                 ['Plan a launch', 'I’m planning a launch and need help figuring out what to make.'],
                 ['Scope an animation', 'I have an idea for an animation. Can we work through the scope?'],

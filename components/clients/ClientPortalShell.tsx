@@ -20,7 +20,6 @@ type ClientPortalShellProps = {
 };
 
 export function ClientPortalShell({
-  slug = 'login',
   backHref,
   backLabel = 'Back to workspace',
   headerAction,
@@ -39,9 +38,9 @@ export function ClientPortalShell({
         <div className="client-portal-header container-custom !px-4 sm:!px-6 lg:!px-8">
           <div className="client-portal-header-inner mx-auto flex flex-col gap-3 py-3 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-4 md:py-4 lg:py-5">
             <Link
-              href={slug === 'login' ? '/' : `/clients/${slug}`}
+              href="/"
               className="inline-flex shrink-0 self-start opacity-90 transition hover:opacity-100"
-              aria-label={slug === 'login' ? 'Anim-8 home' : 'Client workspace'}
+              aria-label="Anim-8 home"
             >
               <Image
                 src="/images/logos/anim-8-completewordmark-white-01.svg"

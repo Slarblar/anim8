@@ -1,10 +1,11 @@
 import {
   capabilities,
   homeDescription,
-  projects,
+  projects as studioProjects,
   reelId,
   studioOrigin,
 } from '@/lib/studio-content'
+import { getPublicPortfolio } from '@/lib/portfolio-server'
 import { Art, ProjectCard } from '@/components/studio/ProjectCard'
 import { FilmButton } from '@/components/studio/Interactive'
 import '../page.css'
@@ -23,7 +24,8 @@ export const metadata = pageMeta(
   homeDescription,
   '/'
 )
-export default function Home() {
+export default async function Home() {
+  const { projects } = await getPublicPortfolio()
   return (
     <>
       <script
@@ -108,7 +110,7 @@ export default function Home() {
           </h2>
           <div className="s-cap-list">
             {capabilities.map((c) => {
-              const p = projects.find((x) => x.slug === c.work[0])!
+              const p = studioProjects.find((x) => x.slug === c.work[0])!
               return (
                 <a key={c.slug} href={'/capabilities/' + c.slug}>
                   <div className="s-cap-thumb">

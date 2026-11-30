@@ -10,7 +10,6 @@ type GlobeItem = GlobePortfolioItem
 
 
 // Proxy route — serves the thumbnail from same origin, bypassing CDN CORS restrictions
-const GUMLET_THUMB = (id: string) => `/api/thumb?id=${id}`
 const GUMLET_EMBED = (id: string) =>
   `https://play.gumlet.io/embed/${id}?autoplay=true&loop=false&primary_color=7cc142&start_high_res=true`
 
@@ -502,24 +501,34 @@ export function GlobeWork({ pairedOpening = false, items = GLOBE_PORTFOLIO_ITEMS
         return tex
       }
 
-      // ── Pre-load Gumlet thumbnails (CORS-safe, 6s timeout per image) ──
+      // ── Pre-load stills (same-origin when we can, so the card canvas is not tainted) ──
       const thumbMap = new Map<number, HTMLImageElement>()
+      const cardStill = (item: GlobeItem): string | null => {
+        const art = item.globeArt || ''
+        const localArt = art.startsWith('/') ? art : ''
+        if (item.id.startsWith('piece-')) {
+          if (localArt) return localArt
+          if (item.gumletId) return `/api/thumb?id=${encodeURIComponent(item.gumletId)}`
+          return art || null
+        }
+        return item.galleryImages?.[0] ?? (item.gumletId ? `/studio/globe/${item.gumletId}.webp` : art || null)
+      }
       await Promise.all(
         items.map((item, idx) => {
-          const thumbUrl = item.id.startsWith('piece-') ? item.globeArt :
-            item.galleryImages?.[0] ?? (item.gumletId ? `/studio/globe/${item.gumletId}.webp` : item.globeArt)
+          const thumbUrl = cardStill(item)
           if (!thumbUrl) return Promise.resolve()
           return new Promise<void>((resolve) => {
             const img = new Image()
             img.crossOrigin = 'anonymous'
             const timer = setTimeout(resolve, 6000)
-            img.onload  = () => { clearTimeout(timer); thumbMap.set(idx, img); resolve() }
+            const giveUp = () => { clearTimeout(timer); resolve() }
+            img.onload = () => { clearTimeout(timer); thumbMap.set(idx, img); resolve() }
             img.onerror = () => {
-              const backup = item.globeArt || (item.gumletId ? GUMLET_THUMB(item.gumletId) : null)
-              if (backup && !img.src.endsWith(backup)) {
-                img.onerror = () => { clearTimeout(timer); resolve() }
+              const backup = item.gumletId ? `/api/thumb?id=${encodeURIComponent(item.gumletId)}` : item.globeArt
+              if (backup && img.src !== new URL(backup, window.location.href).href) {
+                img.onerror = giveUp
                 img.src = backup
-              } else { clearTimeout(timer); resolve() }
+              } else giveUp()
             }
             img.src = thumbUrl
           })
@@ -888,10 +897,11 @@ export function GlobeWork({ pairedOpening = false, items = GLOBE_PORTFOLIO_ITEMS
         }
       }
 
-      // Frame the same two Sao House cards visible in the original homepage reference.
+      // Keep the original Sao House pair in front until the work bank publishes its own cards.
       const upper = items.findIndex(item => item.title === 'Character Universe')
       const lower = items.findIndex(item => item.title === 'Character Design')
-      if (pairedOpening && upper >= 0 && lower >= 0) {
+      const bankLeads = items.some(item => item.id.startsWith('piece-'))
+      if (pairedOpening && !bankLeads && upper >= 0 && lower >= 0) {
         const center = slots[upper].out.clone().add(slots[lower].out).normalize()
         const axis = new THREE.Vector3(0, 0, 1)
         group.quaternion.setFromUnitVectors(center, axis)

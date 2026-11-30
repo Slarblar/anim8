@@ -15,7 +15,8 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[]): Publi
       (b.createdAt || '').localeCompare(a.createdAt || '') || a.id.localeCompare(b.id))
   const projects = originals.map((project): Project => ({ ...project }))
   const custom: Project[] = []
-  const globe = GLOBE_PORTFOLIO_ITEMS.filter(item => !hidden.includes(item.id))
+  const seeded = GLOBE_PORTFOLIO_ITEMS.filter(item => !hidden.includes(item.id))
+  const fromBank: GlobePortfolioItem[] = []
 
   for (const piece of selected) {
     if (piece.placement!.portfolio !== 'project') continue
@@ -41,14 +42,15 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[]): Publi
       parent.modules.push({ id: piece.id, title: piece.title, description: placement.description, image,
         film: filmId ? { id: filmId, title: piece.title, portrait: placement.format === 'portrait' } : undefined })
     }
-    if (placement.globe) {
-      globe.push({ id: projectSlug(piece.id), title: piece.title, label: piece.client || 'Anim-8',
+    // A standalone project is selected work. The globe checkbox features anything else.
+    if (placement.globe || placement.portfolio === 'project') {
+      fromBank.push({ id: projectSlug(piece.id), title: piece.title, label: piece.client || 'Anim-8',
         format: placement.format, desc: placement.description, accent: '#7cc142', style: 0,
         globeArt: image, caseSlug: parent?.slug, gumletId: filmId || undefined,
         galleryImages: filmId ? undefined : [image] })
     }
   }
-  return { projects, globe }
+  return { projects, globe: [...fromBank, ...seeded] }
 }
 
 export function validPortfolioParent(target: string, records: WorkPiece[], editing?: string) {

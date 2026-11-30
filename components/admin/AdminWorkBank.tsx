@@ -395,6 +395,7 @@ export function AdminWorkBank() {
                 <input type="checkbox" className={adminCheckbox} checked={draft.placement.globe}
                   onChange={e => place({ globe: e.target.checked })} /> Show on the globe
               </label>
+              <p className="text-xs text-text-muted">A standalone project is added to the selected work globe. Use the checkbox to feature any other piece.</p>
               <label className={adminLabel}>Portfolio placement
                 <select className={adminInput} value={draft.placement.portfolio} onChange={e => place({ portfolio: e.target.value })}>
                   <option value="">Off the portfolio</option>

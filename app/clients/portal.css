@@ -90,8 +90,6 @@
 .room-message-images a { display:block; }
 .room-message-images img { width:7.5rem; height:7.5rem; object-fit:cover; border-radius:.7rem; }
 .room-message-images small { width:100%; }
-.room-inspo { width:100%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; }
-.room-inspo button { display:block; overflow:hidden; border-radius:.6rem; font-size:.8rem; } .room-inspo img { aspect-ratio:16/9; width:100%; object-fit:cover; }
 .room-error,.room-offline { font-size:.91rem; color:#f0d8af; } .room-error { padding:.35rem .5rem; background:#322d27; }
 .room-confirm { width:100%; font-weight:650; min-height:46px; border-radius:14px; padding:.65rem 1rem; }
 .room-send-note { text-align:center; font-size:.87rem; color:var(--room-muted); margin:.5rem 0 0; }

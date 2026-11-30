@@ -4,10 +4,9 @@ import { FiMessageSquare, FiSend, FiPlus, FiX, FiFileText, FiPaperclip } from 'r
 import Link from 'next/link';
 import { canSubmitForTeamReview } from '@/lib/conversational-brief';
 import { put } from '@vercel/blob/client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BriefPatch } from '@/lib/conversational-brief';
 import type { ConversationDraft } from '@/lib/conversational-brief-store';
-import type { InspoPiece } from '@/lib/work-bank';
 import { ClientPortalShell } from './ClientPortalShell';
 import { LiveBriefPanel } from './LiveBriefPanel';
 
@@ -19,7 +18,6 @@ type Props = {
   slug: string;
   displayName: string;
   driveFolderUrl?: string;
-  initialPieces: InspoPiece[];
 
   returnHref?: string;
   returnLabel?: string;
@@ -150,7 +148,6 @@ export function ConversationalBriefBuilder({
   slug,
   displayName,
   driveFolderUrl,
-  initialPieces,
 
   returnHref,
   returnLabel,
@@ -164,7 +161,6 @@ export function ConversationalBriefBuilder({
   const [busy, setBusy] = useState<string | null>('Loading your saved brief');
   const [error, setError] = useState<string | null>(null);
   const [pane, setPane] = useState<'chat' | 'brief'>('chat');
-  const [inspirationOpen, setInspirationOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [pendingText, setPendingText] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -489,7 +485,6 @@ export function ConversationalBriefBuilder({
     }
   }
 
-  const recentPieces = useMemo(() => initialPieces.slice(0, 8), [initialPieces]);
   const sent = draft?.sync.status === 'confirmed';
   const deliveryLocked = draft?.sync.status === 'pending' || draft?.sync.status === 'unknown';
   const ready = Boolean(!deliveryLocked && draft && canSubmitForTeamReview(draft.brief));
@@ -546,13 +541,8 @@ export function ConversationalBriefBuilder({
           {integrations && !integrations.claudeConfigured && <div className="room-offline">AI chat is unavailable here. <button onClick={() => setPane('brief')}>Edit the brief directly</button></div>}
           {toolsOpen && <div className="room-toolbox">
             <button type="button" disabled={!integrations?.uploadsConfigured || !!busy} onClick={() => fileInputRef.current?.click()}><FiPaperclip aria-hidden />Attach files</button>
-            {recentPieces.length > 0 && <button type="button" aria-expanded={inspirationOpen} onClick={() => setInspirationOpen(!inspirationOpen)}>Studio references</button>}
             {driveFolderUrl && <a href={driveFolderUrl} target="_blank" rel="noopener noreferrer">Drive folder</a>}
             <small>{integrations?.uploadsConfigured ? 'Paste an image, or attach up to 5 files, 50 MB total.' : 'Paste a reference link in your message.'}</small>
-            {inspirationOpen && <div className="room-inspo">{recentPieces.map(piece => <button key={piece.id} onClick={() => {
-              setComposer(current => [current.trim(), `I like ${piece.title} as a visual reference.`].filter(Boolean).join('\n'));
-              setInspirationOpen(false); setToolsOpen(false); inputRef.current?.focus();
-            }}>{piece.imageUrl && <img src={piece.imageUrl} alt="" />}{piece.title}</button>)}</div>}
           </div>}
           {files.length > 0 && <div className="room-files">{files.map(item => <button key={item.id} disabled={!!busy} aria-label={`Remove ${item.file.name}`} onClick={() => dropFiles(item.id)}>{item.previewUrl && <img src={item.previewUrl} alt="" />}{item.file.name} · {fileStatusLabel(item.status)} <FiX aria-hidden /></button>)}</div>}
           <input ref={fileInputRef} type="file" multiple hidden onChange={e => { queueFiles(Array.from(e.target.files ?? [])); e.target.value=''; setToolsOpen(false); }} />

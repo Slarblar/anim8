@@ -39,6 +39,16 @@ describe('Work Bank publishing', () => {
     expect(validPortfolioParent('missing',[])).toBe(false)
     expect(validPortfolioParent('piece-self',[piece('self',{portfolio:'project'})],'self')).toBe(false)
   })
+  it('lets the CMS replace, hide, and remove a hard-coded globe card', () => {
+    const edited = piece('character-universe', { globe: true, description: 'Edited in the bank' })
+    const shown = assemblePortfolio([edited], []).globe.filter(card => card.id === 'character-universe' || card.id === 'piece-character-universe')
+    expect(shown).toHaveLength(1)
+    expect(shown[0]).toMatchObject({ id: 'character-universe', desc: 'Edited in the bank' })
+    expect(assemblePortfolio([piece('character-universe', { globe: false })], []).globe.some(card => card.id === 'character-universe')).toBe(false)
+    const removed = assemblePortfolio([], [], ['character-universe']).globe
+    expect(removed.some(card => card.id === 'character-universe')).toBe(false)
+    expect(removed).toHaveLength(originalPortfolio.globe.length - 1)
+  })
   it('validates placement fields and supports requests from older editors', () => {
     expect(parseWorkInput(piece('old'))).not.toHaveProperty('placement')
     expect(parseWorkInput(piece('invalid',{order:-1}))).toHaveProperty('error')

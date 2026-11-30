@@ -12,7 +12,10 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
   if (!client) return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
 
   try {
-    const links = await getClientTaskLinks(client.filters, client.intakeProjectGid);
+    const links = await getClientTaskLinks(client.filters, client.intakeProjectGid, {
+      engagement: client.engagement,
+      names: [client.displayName, client.slug],
+    });
     return NextResponse.json({ links });
   } catch (err) {
     return NextResponse.json(

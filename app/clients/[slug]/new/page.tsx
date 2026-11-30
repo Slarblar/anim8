@@ -14,7 +14,6 @@ type PageProps = {
 export default async function ClientNewRequestPage({ params, searchParams }: PageProps) {
   const client = await resolveClientPortal(params.slug);
   const fromAdmin = searchParams.from === 'admin';
-  const pieces = (await listWorkPieces()).map(toInspoPiece).filter(isStudioPiece);
   const initialSeed = Math.floor(Math.random() * 1_000_000_000) || 1;
   const useLegacy =
     searchParams.legacy === '1' || process.env.CONVERSATIONAL_BRIEF_ENABLED === '0';
@@ -25,12 +24,13 @@ export default async function ClientNewRequestPage({ params, searchParams }: Pag
         slug={client.slug}
         displayName={client.displayName}
         driveFolderUrl={client.driveFolderUrl}
-        initialPieces={pieces}
         returnHref={fromAdmin ? '/admin/clients' : undefined}
         returnLabel={fromAdmin ? '← Admin' : undefined}
       />
     );
   }
+
+  const pieces = (await listWorkPieces()).map(toInspoPiece).filter(isStudioPiece);
 
   return (
     <CreativeSession

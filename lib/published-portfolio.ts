@@ -1,6 +1,6 @@
 import { GLOBE_PORTFOLIO_ITEMS, type GlobePortfolioItem } from './globe-portfolio-items'
 import { projects as originals, type Project } from './studio-content'
-import { gumletIdFromUrl, pieceStill, workTagLabel, type WorkPiece } from './work-bank'
+import { gumletIdFromUrl, pieceStill, workTagLabel, type WorkPiece, type WorkPlacement, type WorkTag } from './work-bank'
 
 export type PublicPortfolio = { projects: Project[]; globe: GlobePortfolioItem[] }
 export const originalPortfolio: PublicPortfolio = { projects: originals, globe: GLOBE_PORTFOLIO_ITEMS }
@@ -9,13 +9,85 @@ export function projectSlug(id: string) {
   return 'piece-' + id
 }
 
-export function assemblePortfolio(records: WorkPiece[], hidden: string[]): PublicPortfolio {
+const CATALOG_IDS = new Set(GLOBE_PORTFOLIO_ITEMS.map((item) => item.id))
+
+export function isCatalogPieceId(id: string) {
+  return CATALOG_IDS.has(id)
+}
+
+function catalogCover(item: (typeof GLOBE_PORTFOLIO_ITEMS)[number]) {
+  if (item.globeArt) return item.globeArt
+  if (item.galleryImages?.[0]) return item.galleryImages[0]
+  const project = originals.find((entry) => entry.slug === item.caseSlug)
+  return project ? `/studio/media/${project.image}-1280.webp` : ''
+}
+
+/** The hard-coded globe, shaped as work-bank records so the CMS can edit it. */
+export function catalogWorkPieces(hidden: string[] = []): WorkPiece[] {
+  return GLOBE_PORTFOLIO_ITEMS.map((item, order) => {
+    const project = originals.find((entry) => entry.slug === item.caseSlug)
+    const category: WorkPlacement['category'] =
+      project?.category === 'Film' || project?.category === 'Animation' ? project.category : 'Design'
+    const tag: WorkTag = category === 'Film' ? 'video' : category === 'Animation' ? 'animation' : 'design'
+    return {
+      id: item.id,
+      title: item.title,
+      client: project?.client || item.label,
+      year: '',
+      imageUrl: catalogCover(item),
+      gumletUrl: item.gumletId || '',
+      tags: [tag],
+      stat: '',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      placement: {
+        globe: !hidden.includes(item.id),
+        portfolio: project ? project.slug : '',
+        format: item.format,
+        category,
+        description: item.desc,
+        order,
+      },
+    }
+  })
+}
+
+export function missingCatalogPieces(pieces: WorkPiece[], hidden: string[], dismissed: string[]) {
+  const present = new Set([...pieces.map((piece) => piece.id), ...dismissed])
+  return catalogWorkPieces(hidden).filter((piece) => !present.has(piece.id))
+}
+
+function catalogGlobeItem(item: GlobePortfolioItem, piece: WorkPiece): GlobePortfolioItem {
+  const placement = piece.placement!
+  const filmId = gumletIdFromUrl(piece.gumletUrl) || item.gumletId
+  return {
+    ...item,
+    title: piece.title,
+    label: piece.client || item.label,
+    format: placement.format,
+    desc: placement.description || item.desc,
+    globeArt: piece.imageUrl || item.globeArt,
+    gumletId: filmId || undefined,
+  }
+}
+
+export function assemblePortfolio(records: WorkPiece[], hidden: string[], dismissed: string[] = []): PublicPortfolio {
   const selected = records.filter(p => p.placement?.globe || p.placement?.portfolio)
     .sort((a, b) => a.placement!.order - b.placement!.order ||
       (b.createdAt || '').localeCompare(a.createdAt || '') || a.id.localeCompare(b.id))
   const projects = originals.map((project): Project => ({ ...project }))
   const custom: Project[] = []
-  const seeded = GLOBE_PORTFOLIO_ITEMS.filter(item => !hidden.includes(item.id))
+  const seeded: GlobePortfolioItem[] = []
+  const gone = new Set(dismissed)
+  for (const item of GLOBE_PORTFOLIO_ITEMS) {
+    if (gone.has(item.id)) continue
+    const saved = records.find((piece) => piece.id === item.id)
+    if (saved) {
+      if (saved.placement?.globe) seeded.push(catalogGlobeItem(item, saved))
+      continue
+    }
+    if (!hidden.includes(item.id)) seeded.push(item)
+  }
   const fromBank: GlobePortfolioItem[] = []
 
   for (const piece of selected) {
@@ -32,6 +104,7 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[]): Publi
   projects.unshift(...custom)
   const bySlug = new Map(projects.map(p => [p.slug, p]))
   for (const piece of selected) {
+    if (CATALOG_IDS.has(piece.id)) continue
     const placement = piece.placement!
     const filmId = gumletIdFromUrl(piece.gumletUrl)
     const image = pieceStill(piece)

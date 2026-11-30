@@ -161,6 +161,10 @@ export function pieceCaption(piece: Pick<InspoPiece, 'client' | 'year'>): string
   return [piece.client, piece.year].filter(Boolean).join(' · ');
 }
 
+function isStudioStill(url: string): boolean {
+  return url.startsWith('/') && !url.startsWith('//') && !url.includes('..');
+}
+
 function isBlobUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -187,7 +191,7 @@ export function parseWorkInput(raw: unknown): WorkInput | { error: string } {
   if (client.length > 80) return { error: 'Client name is too long.' };
   if (year.length > 16) return { error: 'Year should be a short label, like 2025.' };
   if (stat.length > 32) return { error: 'Keep the stat short, like 1M+ views.' };
-  if (imageUrl && !isBlobUrl(imageUrl)) return { error: 'Upload the still through this page.' };
+  if (imageUrl && !isBlobUrl(imageUrl) && !isStudioStill(imageUrl)) return { error: 'Upload the still through this page.' };
   if (gumletUrl && !gumletIdFromUrl(gumletUrl)) {
     return { error: 'Paste a Gumlet link or video id.' };
   }

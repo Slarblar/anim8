@@ -77,7 +77,8 @@ export async function GET(
   try {
     const tasks = await getClientPortalTasks(
       client.filters,
-      client.intakeProjectGid
+      client.intakeProjectGid,
+      { engagement: client.engagement, names: [client.displayName, client.slug] }
     );
     return NextResponse.json(tasks);
   } catch (err) {

@@ -21,7 +21,8 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
   try {
     const tasks = await getClientPortalTasks(
       client.filters,
-      client.intakeProjectGid
+      client.intakeProjectGid,
+      { engagement: client.engagement, names: [client.displayName, client.slug] }
     );
     pendingProjects = tasks.pending;
     approvedProjects = tasks.approved;

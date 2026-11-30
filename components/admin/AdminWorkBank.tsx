@@ -1,8 +1,7 @@
 'use client';
 
-import { GLOBE_PORTFOLIO_ITEMS } from '@/lib/globe-portfolio-items';
 import { projects } from '@/lib/studio-content';
-import { projectSlug } from '@/lib/published-portfolio';
+import { isCatalogPieceId, projectSlug } from '@/lib/published-portfolio';
 import { put } from '@vercel/blob/client';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -87,11 +86,8 @@ async function uploadStill(file: File): Promise<string> {
 
 export function AdminWorkBank() {
   const [pieces, setPieces] = useState<WorkPiece[]>([]);
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [savingCard, setSavingCard] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [loading, setLoading] = useState(true);
-  const [bankLoaded, setBankLoaded] = useState(false);
   const [busy, setBusy] = useState<'convert' | 'save' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -106,8 +102,6 @@ export function AdminWorkBank() {
       const data = (await res.json().catch(() => ({}))) as { pieces?: WorkPiece[]; hidden?: string[]; error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Could not load the work bank.');
       setPieces(Array.isArray(data.pieces) ? data.pieces : []);
-      setHidden(data.hidden || []);
-      setBankLoaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the work bank.');
     } finally {
@@ -217,21 +211,6 @@ export function AdminWorkBank() {
     setDraft(current => ({ ...current, placement: { ...current.placement, ...update } }));
   }
 
-  async function setCard(id: string, visible: boolean) {
-    setSavingCard(id);
-    setError(null);
-    try {
-      const res = await fetch('/api/admin/work/globe', { method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, visible }) });
-      if (!res.ok) throw new Error('Could not change globe visibility. Try again.');
-      setHidden(current => visible ? current.filter(key => key !== id) : [...new Set([...current, id])]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update the globe.');
-    } finally {
-      setSavingCard(null);
-    }
-  }
-
   const parents = [...projects.map(p => ({ slug: p.slug, title: p.client + ' / ' + p.title })),
     ...pieces.filter(p => p.id !== draft.id && p.placement?.portfolio === 'project')
       .map(p => ({ slug: projectSlug(p.id), title: p.title }))];
@@ -242,29 +221,12 @@ export function AdminWorkBank() {
       <div>
         <h1 className={adminSectionTitle}>Work bank</h1>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          Add stills or Gumlet films for the brief builder. The homepage Selected work row is a fixed set of four projects. This bank does not change it. The globe is the full portfolio, shown in 3D on the homepage and in the gallery.
+          This list is the portfolio. Add, edit, or delete a piece here and the globe follows. Show on the globe puts it in the 3D portfolio. The homepage Selected work row stays its own set of four projects.
         </p>
       </div>
 
       {error ? <p className={adminAlertError}>{error}</p> : null}
       {notice ? <p className={adminAlertSuccess}>{notice}</p> : null}
-
-      <section className={adminCard}>
-        <details>
-          <summary className="cursor-pointer font-bold text-white">Original globe cards</summary>
-          <p className={`${adminBody} my-3`}>These are the original globe cards, not the Selected work row. Uncheck one to take it off the globe and the 3D gallery.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {GLOBE_PORTFOLIO_ITEMS.map(card => (
-              <label key={card.id} className="flex items-center gap-2 rounded border border-white/10 p-3 text-sm text-white">
-                <input type="checkbox" className={adminCheckbox} checked={!hidden.includes(card.id)}
-                  disabled={loading || savingCard !== null || !bankLoaded}
-                  onChange={e => void setCard(card.id, e.target.checked)} />
-                {card.label} / {card.title}
-              </label>
-            ))}
-          </div>
-        </details>
-      </section>
 
       <section className={adminCard}>
         <h2 className="mb-4 text-sm font-black uppercase tracking-tight text-white">
@@ -391,7 +353,7 @@ export function AdminWorkBank() {
             </fieldset>
             <fieldset className="grid gap-3 border-t border-white/10 pt-3">
               <legend className={adminLabel}>Website publishing</legend>
-              <p className="text-xs text-text-muted">Selected work stays as the four homepage features. Publishing here adds to the work index, and a standalone project also joins the globe.</p>
+              <p className="text-xs text-text-muted">Selected work stays as the four homepage features. Checking this puts the piece on the globe. A standalone project is its own case study and also joins the globe.</p>
               <label className="flex items-center gap-2 text-sm text-white">
                 <input type="checkbox" className={adminCheckbox} checked={draft.placement.globe}
                   onChange={e => place({ globe: e.target.checked })} /> Show on the globe
@@ -482,12 +444,15 @@ export function AdminWorkBank() {
                     <p className="mt-1 text-xs text-text-muted">{pieceCaption(piece) || 'No client or year'}</p>
                   </div>
                   <p className="text-[11px] text-text-muted">{piece.tags.map(workTagLabel).join(' · ')}</p>
-                  <p className="text-xs text-text-muted">{[
-                    piece.placement?.globe ? 'Globe' : '',
-                    piece.placement?.portfolio === 'project' ? 'Portfolio project' :
-                      piece.placement?.portfolio ? ('Project module · ' +
-                        (parents.find(p => p.slug === piece.placement?.portfolio)?.title || 'Unpublished project')) : '',
-                  ].filter(Boolean).join(' · ') || 'Brief builder only'}</p>
+                  <p className="text-xs text-text-muted">{(() => {
+                    const globe = piece.placement?.globe ? 'Globe' : '';
+                    const link = piece.placement?.portfolio || '';
+                    const parent = parents.find(p => p.slug === link)?.title;
+                    if (link === 'project') return [globe, 'Portfolio project'].filter(Boolean).join(' · ');
+                    if (link && isCatalogPieceId(piece.id)) return [globe || 'Off the globe', parent || 'Case study'].join(' · ');
+                    if (link) return [globe, 'Project module · ' + (parent || 'Unpublished project')].filter(Boolean).join(' · ');
+                    return globe || 'Brief builder only';
+                  })()}</p>
                   <div className="mt-auto flex gap-2">
                     <button type="button" className={adminBtnGhost} onClick={() => edit(piece)}>
                       Edit

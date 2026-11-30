@@ -6,12 +6,15 @@ import {
   FIELD_CLIENT_STATUS,
   FIELD_COST_ESTIMATE,
   FIELD_FINAL_COST,
+  FIELD_DESIGN_CLIENTS,
   FIELD_PIPELINE_STATUS,
+  FIELD_PRODUCTION_CLIENT,
   INTAKE_PROJECT_GID,
   INTAKE_SECTION_APPROVED,
   INTAKE_SECTION_BLOCKED,
   PRODUCTION_PIPELINE_GID,
 } from './client-portal-asana-config';
+import { matchProductionClientOption, usesBothPipelines } from './client-portal-pipelines';
 import 'server-only';
 
 const ASANA_BASE = 'https://app.asana.com/api/1.0';
@@ -235,6 +238,7 @@ async function searchProjectTasks(
   filters: ClientFieldFilter[],
   options: { completed?: boolean } = {}
 ): Promise<AsanaTaskRaw[]> {
+  if (filters.length === 0) return [];
   const seen = new Map<string, AsanaTaskRaw>();
   const completed = options.completed ?? false;
 
@@ -260,9 +264,8 @@ async function searchProjectTasks(
     for (const task of tasks) seen.set(task.gid, task);
   }
 
-  return completed
-    ? Array.from(seen.values())
-    : sortTasksByDueDate(Array.from(seen.values()));
+  const tasks = Array.from(seen.values()).filter((task) => !/^\[template\]/i.test(task.name.trim()));
+  return completed ? tasks : sortTasksByDueDate(tasks);
 }
 
 /** Cap concurrent Asana reads — unbounded Promise.all trips their simultaneous-request 429. */
@@ -424,10 +427,39 @@ function sortTasksByDueDate<T extends { due_on: string | null }>(tasks: T[]): T[
  * Subtask progress is only fetched for active pipeline tasks (shown in the UI).
  * Pending/approved/past use empty progress so large lists don't 429 Asana.
  */
+export type PortalClientContext = {
+  /** IP builds and studio retainers read Production and Creative. */
+  engagement?: string | null;
+  /** Portal display name and slug, used to find the production Client option. */
+  names?: string[];
+};
+
+async function productionFiltersFor(
+  filters: ClientFieldFilter[],
+  names: string[]
+): Promise<ClientFieldFilter[]> {
+  const labels = [...names];
+  const services = filters.find((filter) => filter.fieldGid === FIELD_DESIGN_CLIENTS);
+  if (services) {
+    const options = await getCustomFieldEnumOptions(FIELD_DESIGN_CLIENTS);
+    const option = options.find((item) => item.gid === services.optionGid);
+    if (option) labels.push(option.name);
+  }
+  const match = matchProductionClientOption(
+    await getCustomFieldEnumOptions(FIELD_PRODUCTION_CLIENT),
+    labels
+  );
+  return match ? [{ fieldGid: FIELD_PRODUCTION_CLIENT, optionGid: match.gid }] : [];
+}
+
 export async function getClientPortalTasks(
   filters: ClientFieldFilter[],
-  intakeProjectGid: string = INTAKE_PROJECT_GID
+  intakeProjectGid: string = INTAKE_PROJECT_GID,
+  client: PortalClientContext = {}
 ): Promise<ClientPortalTasks> {
+  const productionFilters = usesBothPipelines(client.engagement)
+    ? await productionFiltersFor(filters, client.names ?? [])
+    : filters;
   const [
     intakeRaw,
     productionRaw,
@@ -437,10 +469,10 @@ export async function getClientPortalTasks(
     designDoneRaw,
   ] = await Promise.all([
     searchProjectTasks(intakeProjectGid, filters),
-    searchProjectTasks(PRODUCTION_PIPELINE_GID, filters),
+    searchProjectTasks(PRODUCTION_PIPELINE_GID, productionFilters),
     searchProjectTasks(DESIGN_PIPELINE_GID, filters),
     searchProjectTasks(intakeProjectGid, filters, { completed: true }),
-    searchProjectTasks(PRODUCTION_PIPELINE_GID, filters, { completed: true }),
+    searchProjectTasks(PRODUCTION_PIPELINE_GID, productionFilters, { completed: true }),
     searchProjectTasks(DESIGN_PIPELINE_GID, filters, { completed: true }),
   ]);
 
@@ -527,11 +559,15 @@ export async function getClientTasks(filters: ClientFieldFilter[]) {
 /** Admin — quick "view in Asana" links for a client, across intake + both pipelines. */
 export async function getClientTaskLinks(
   filters: ClientFieldFilter[],
-  intakeProjectGid: string = INTAKE_PROJECT_GID
+  intakeProjectGid: string = INTAKE_PROJECT_GID,
+  client: PortalClientContext = {}
 ): Promise<Array<{ gid: string; name: string; permalinkUrl: string }>> {
+  const productionFilters = usesBothPipelines(client.engagement)
+    ? await productionFiltersFor(filters, client.names ?? [])
+    : filters;
   const [intakeRaw, productionRaw, designRaw] = await Promise.all([
     searchProjectTasks(intakeProjectGid, filters),
-    searchProjectTasks(PRODUCTION_PIPELINE_GID, filters),
+    searchProjectTasks(PRODUCTION_PIPELINE_GID, productionFilters),
     searchProjectTasks(DESIGN_PIPELINE_GID, filters),
   ]);
 

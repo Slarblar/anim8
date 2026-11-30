@@ -1,6 +1,7 @@
 /**
- * Single source of truth for home globe + careers floating portfolio.
- * Edit this list only — `GlobeWork` and careers float derive from it.
+ * Seed for the globe and the careers floating portfolio.
+ * The live globe is the work bank. These cards are copied into the bank once,
+ * then added, edited, and removed from the CMS.
  */
 export interface GlobePortfolioItem {
   id: string

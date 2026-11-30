@@ -2,12 +2,13 @@ import 'server-only';
 
 import { customAlphabet } from 'nanoid';
 import { getKv } from './kv';
-import { validPortfolioParent } from './published-portfolio';
+import { validPortfolioParent, isCatalogPieceId, missingCatalogPieces } from './published-portfolio';
 import { isWorkTag, type WorkInput, type WorkPiece } from './work-bank';
 
 const KEY = 'work-bank:pieces';
 const REVISION = 'work-bank:revision';
 const HIDDEN = 'work-bank:hidden-globe';
+const DISMISSED = 'work-bank:catalog-dismissed';
 const newId = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 12);
 
 function records(raw: unknown): WorkPiece[] {
@@ -21,8 +22,17 @@ function records(raw: unknown): WorkPiece[] {
 }
 
 export async function readWorkBank() {
-  const [raw, hidden] = await getKv().pipeline().get(KEY).smembers(HIDDEN).exec<[unknown, string[]]>();
-  return { pieces: records(raw), hidden };
+  const [raw, hidden, dismissed] = await getKv().pipeline().get(KEY).smembers(HIDDEN).smembers(DISMISSED).exec<[unknown, string[] | null, string[] | null]>();
+  const hiddenList = hidden ?? [];
+  const dismissedList = dismissed ?? [];
+  let pieces = records(raw);
+  if (missingCatalogPieces(pieces, hiddenList, dismissedList).length) {
+    pieces = await change((list) => {
+      list.push(...missingCatalogPieces(list, hiddenList, dismissedList));
+      return list;
+    });
+  }
+  return { pieces, hidden: hiddenList, dismissed: dismissedList };
 }
 
 export async function setOriginalGlobeVisible(id: string, visible: boolean) {
@@ -32,7 +42,8 @@ export async function setOriginalGlobeVisible(id: string, visible: boolean) {
 
 export async function listWorkPieces(): Promise<WorkPiece[]> {
   try {
-    return records(await getKv().get(KEY)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    const { pieces } = await readWorkBank();
+    return [...pieces].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   } catch (err) {
     console.error('Work bank read failed', err);
     return [];
@@ -88,11 +99,13 @@ export async function updateWorkPiece(id: string, input: WorkInput, expected?: s
 }
 
 export async function deleteWorkPiece(id: string, expected?: string) {
-  return change(pieces => {
+  const removed = await change(pieces => {
     const index = pieces.findIndex(p => p.id === id);
     if (index < 0) return false;
     if (expected && pieces[index].updatedAt !== expected) throw new WorkBankConflict('This piece has a newer edit. Reload before deleting.');
     pieces.splice(index, 1);
     return true;
   });
+  if (removed && isCatalogPieceId(id)) await getKv().sadd(DISMISSED, id);
+  return removed;
 }

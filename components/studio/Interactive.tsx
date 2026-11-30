@@ -166,14 +166,6 @@ export function FilmButton({
             referrerPolicy="origin"
           />
         )}
-        <a
-          className="s-external"
-          href={`https://play.gumlet.io/embed/${id}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open film in player
-        </a>
       </dialog>
     </>
   )

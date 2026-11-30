@@ -178,10 +178,10 @@ export default function Home() {
                 Studio notes<span>.</span>
               </h2>
               <p>
-                A drawing becomes a rig. A design wraps around a carton.
-                Co-founders Jordan Nguyen and Chris Le bring design and
-                production to the same table. Our notes look at the decisions in
-                between.
+                A drawing becomes a rig. A design becomes a product.
+                Co-Founders Jordan Nguyen and Chris Le bring design and
+                production to the same table. Our notes look at the decisions
+                in-between.
               </p>
             </div>
             <a className="s-link" id="team" href="/studio">

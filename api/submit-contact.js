@@ -45,7 +45,7 @@ export default async function handler(req, res) {
     ``,
     `──────────────────────────`,
     `Submitted:    ${submittedAt}`,
-    `Source:       anim-8.xyz/contact`,
+    `Source:       anim-8studios.com/contact`,
   ].filter(l => l !== null).join('\n');
 
   const taskName = `${name} — ${company} (${projectType})`;

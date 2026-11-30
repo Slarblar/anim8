@@ -17,7 +17,7 @@ export async function notifyClientPortalTeam(input: {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return false;
 
-  const to = process.env.CLIENT_PORTAL_TEAM_EMAIL ?? 'hello@anim-8.xyz';
+  const to = process.env.CLIENT_PORTAL_TEAM_EMAIL ?? 'hello@anim-8studios.com';
 
   const res = await fetch(RESEND_API, {
     method: 'POST',

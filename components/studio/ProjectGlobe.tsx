@@ -96,16 +96,6 @@ function PieceDetails({
             View case study
           </a>
         )}
-        {piece.gumletId && (
-          <a
-            className="s-link"
-            href={'https://play.gumlet.io/embed/' + piece.gumletId}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open film in player
-          </a>
-        )}
       </div>
     </dialog>
   )

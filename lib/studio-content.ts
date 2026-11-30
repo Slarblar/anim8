@@ -1,7 +1,7 @@
 import { GLOBE_PORTFOLIO_ITEMS } from './globe-portfolio-items'
 
 export const studioOrigin = 'https://anim-8studios.com'
-export const studioEmail = 'hello@anim-8.xyz'
+export const studioEmail = 'hello@anim-8studios.com'
 // The private export links back to existing services on the configured production host.
 export const serviceOrigin = process.env.NEXT_PUBLIC_STUDIO_SERVICE_ORIGIN || ''
 export const media = (name: string, width = 1280) =>

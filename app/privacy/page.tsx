@@ -47,10 +47,10 @@ export default function PrivacyPage() {
             Anim-8 (&quot;we&quot;, &quot;us&quot;) operates this website. For privacy-related
             requests about this site, contact us at{' '}
             <a
-              href="mailto:hello@anim-8.xyz"
+              href="mailto:hello@anim-8studios.com"
               className="text-brand-cyan hover:text-brand-lime transition-colors"
             >
-              hello@anim-8.xyz
+              hello@anim-8studios.com
             </a>
             .
           </p>

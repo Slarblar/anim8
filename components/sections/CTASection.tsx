@@ -6,6 +6,7 @@ import { Section } from '../ui/Section'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { CalendlyModal } from '../ui/CalendlyModal'
+import { studioEmail } from '@/lib/studio-content'
 
 const packageData = {
   foundation: {
@@ -217,7 +218,7 @@ export function CTASection() {
 
               {/* Secondary Button */}
               <motion.a
-                href="mailto:jordan@anim-8.xyz?subject=VeeFriends%20Character%20Production%20Question&body=Hi%20Jordan,%0D%0A%0D%0AI%20reviewed%20the%20VeeFriends%20character%20production%20proposal%20and%20have%20a%20question:%0D%0A%0D%0A[Your%20question%20here]%0D%0A%0D%0AThanks!"
+                href={`mailto:${studioEmail}?subject=VeeFriends%20Character%20Production%20Question&body=Hi,%0D%0A%0D%0AI%20reviewed%20the%20VeeFriends%20character%20production%20proposal%20and%20have%20a%20question:%0D%0A%0D%0A[Your%20question%20here]%0D%0A%0D%0AThanks!`}
                 className="btn-secondary"
                 style={{
                   background: 'transparent',
@@ -277,7 +278,7 @@ export function CTASection() {
               <p>
                 Questions? Email us directly:{' '}
                 <a 
-                  href="mailto:jordan@anim-8.xyz"
+                  href={`mailto:${studioEmail}`}
                   style={{
                     color: '#38c2d6',
                     textDecoration: 'none',
@@ -287,7 +288,7 @@ export function CTASection() {
                   onMouseEnter={(e) => e.currentTarget.style.textDecoration = 'underline'}
                   onMouseLeave={(e) => e.currentTarget.style.textDecoration = 'none'}
                 >
-                  jordan@anim-8.xyz
+                  {studioEmail}
                 </a>
                 <br />
                 Or text/call:{' '}

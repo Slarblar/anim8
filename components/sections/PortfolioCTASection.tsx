@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Section } from '../ui/Section'
 import { CalendlyModal } from '../ui/CalendlyModal'
+import { studioEmail } from '@/lib/studio-content'
 
 const whatToExpect = [
   'Free 30-minute consultation — no strings attached',
@@ -102,7 +103,7 @@ export function PortfolioCTASection() {
             </motion.button>
 
             <motion.a
-              href="mailto:jordan@anim-8.xyz?subject=Studio%20Inquiry&body=Hi%20Jordan,%0D%0A%0D%0AI%27d%20like%20to%20discuss%20a%20project%20with%20Anim-8.%0D%0A%0D%0AProject%20details:%0D%0A%0D%0AThanks!"
+              href={`mailto:${studioEmail}?subject=Studio%20Inquiry&body=Hi,%0D%0A%0D%0AI%27d%20like%20to%20discuss%20a%20project%20with%20Anim-8.%0D%0A%0D%0AProject%20details:%0D%0A%0D%0AThanks!`}
               style={{
                 background: 'transparent',
                 color: '#38c2d6',
@@ -146,12 +147,12 @@ export function PortfolioCTASection() {
             transition={{ duration: 0.5, delay: 0.2 }}
           >
             <a
-              href="mailto:jordan@anim-8.xyz"
+              href={`mailto:${studioEmail}`}
               style={{ color: '#38c2d6', textDecoration: 'none', fontWeight: 600 }}
               onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
               onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
             >
-              jordan@anim-8.xyz
+              {studioEmail}
             </a>
             <span className="mx-3 text-white/20">|</span>
             <a

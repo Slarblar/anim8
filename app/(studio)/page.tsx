@@ -10,6 +10,7 @@ import { FilmButton } from '@/components/studio/Interactive'
 import '../page.css'
 import { ProjectGlobe } from '@/components/studio/ProjectGlobe'
 import { OpeningFilm } from '@/components/studio/OpeningFilm'
+import { IntroButterflies } from '@/components/studio/IntroButterflies'
 import {
   contactHref,
   Eyebrow,
@@ -46,6 +47,7 @@ export default function Home() {
       />
       <OpeningFilm />
       <section className="s-studio-intro" aria-labelledby="studio-introduction">
+        <IntroButterflies />
         <div className="s-wrap">
           <h1 id="studio-introduction">
             Worlds in motion<span>.</span>

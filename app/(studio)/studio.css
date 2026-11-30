@@ -1326,8 +1326,44 @@ body:has(.s-site)::before {
   border-right: 0;
 }
 .s-studio-intro {
+  position: relative;
   background: var(--paper);
   color: var(--ink);
+}
+.s-studio-intro > .s-wrap {
+  position: relative;
+  z-index: 1;
+}
+.s-butterflies {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.s-butterfly {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--ink);
+  opacity: 0;
+  will-change: transform;
+}
+.s-butterfly svg {
+  display: block;
+  fill: currentColor;
+  fill-rule: evenodd;
+}
+.s-butterfly-wing {
+  transform-box: view-box;
+  transform-origin: 13.5px 22px;
+}
+.s-butterfly-wing--back {
+  transform-origin: 11.5px 20.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-butterflies {
+    display: none;
+  }
 }
 .s-studio-intro > .s-wrap {
   display: grid;

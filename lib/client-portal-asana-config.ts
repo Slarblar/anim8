@@ -14,6 +14,12 @@ export const INTAKE_SECTION_APPROVED = '1216732614798538';
 export const INTAKE_SECTION_BLOCKED = '1216734900877800';
 export const PRODUCTION_PIPELINE_GID = '1211367100593569';
 export const DESIGN_PIPELINE_GID = '1212054441677535';
+/** "Processing" column on Anim8 Production Pipeline. */
+export const PRODUCTION_SECTION_PROCESSING = '1211366364979256';
+/** "Processing" column on Anim8 Creative Pipeline. */
+export const CREATIVE_SECTION_PROCESSING = '1220592413671600';
+/** Production Pipeline "Client" option for Sao House. */
+export const PRODUCTION_CLIENT_SAO_HOUSE = '1211831230938217';
 
 export const FIELD_PRIMARY_LINK = '1211366364979261';
 export const FIELD_CLIENT_STATUS = '1216740243131238';

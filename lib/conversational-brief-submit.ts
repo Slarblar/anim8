@@ -12,6 +12,7 @@ import {
   FIELD_TASK_TYPE,
   TASK_TYPE_CLIENT_WORK,
 } from './client-portal-asana-config';
+import { asanaOutputForClient } from './asana-output';
 import { notifyClientPortalTeam } from './client-portal-notify';
 import type { ClientRecord } from './client-registry';
 import { servicesClientOptionGid } from './brief-builder';
@@ -35,6 +36,8 @@ export type ConversationAsanaAdapter = {
     notes: string;
     projectGid: string;
     sectionGid?: string;
+    extraProjectGids?: string[];
+    extraSectionGids?: string[];
     customFields: Record<string, string>;
   }): Promise<{ gid: string; permalink_url: string }>;
   createSubtask(
@@ -180,10 +183,12 @@ function formatReferences(brief: ConversationalBrief, driveFolderUrl?: string): 
 }
 
 function customFieldsFor(client: ClientRecord): Record<string, string> {
+  const target = asanaOutputForClient(client);
   const fields: Record<string, string> = {
-    [FIELD_CLIENT_STATUS]: CLIENT_STATUS_NEW_SUBMISSION,
     [FIELD_TASK_TYPE]: TASK_TYPE_CLIENT_WORK,
+    ...target.extraFields,
   };
+  if (!target.skipClientStatus) fields[FIELD_CLIENT_STATUS] = CLIENT_STATUS_NEW_SUBMISSION;
   for (const filter of client.filters) {
     if (filter.fieldGid !== FIELD_DESIGN_CLIENTS) fields[filter.fieldGid] = filter.optionGid;
   }
@@ -282,11 +287,14 @@ export async function submitConversationDraft(input: {
 
   if (!draft.sync.parentTaskGid) {
     try {
+      const target = asanaOutputForClient(input.client);
       const parent = await createParentWithFieldRetry(adapter, {
         name: `[${input.client.displayName}] ${title}`,
         notes,
-        projectGid: input.client.intakeProjectGid,
-        sectionGid: input.client.intakeSectionGid,
+        projectGid: target.projectGid,
+        sectionGid: target.sectionGid,
+        extraProjectGids: target.extraProjectGids,
+        extraSectionGids: target.extraSectionGids,
         customFields: customFieldsFor(input.client),
       });
       draft = await updateConversationDraft(input.client.slug, input.draftId, (current) => {

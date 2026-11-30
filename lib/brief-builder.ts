@@ -14,6 +14,7 @@ import {
   SERVICES_CLIENT_MISC_GID,
   TASK_TYPE_CLIENT_WORK,
 } from './client-portal-asana-config';
+import { asanaOutputForClient } from './asana-output';
 import { notifyClientPortalTeam } from './client-portal-notify';
 import {
   BRIEF_CATEGORIES,
@@ -408,22 +409,29 @@ function formatReferenceComment(intake: BriefIntake): string {
 
 export async function deliverBrief(input: {
   clientName: string;
+  slug?: string;
   filters: ClientFieldFilter[];
   intake: BriefIntake;
   brief: ClientReviewBrief;
   effort: BriefEffort;
 }): Promise<{ permalinkUrl: string; rush: boolean; emailed: boolean }> {
   const rush = isRushBrief(input.intake.due_date, input.effort);
+  const target = asanaOutputForClient({
+    slug: input.slug ?? '',
+    intakeProjectGid: INTAKE_PROJECT_GID,
+    intakeSectionGid: INTAKE_SECTION_NEW_SUBMISSIONS,
+  });
   const services = servicesClientOptionGid({
     displayName: input.clientName,
     filters: input.filters,
   });
 
   const customFields: Record<string, string> = {
-    [FIELD_CLIENT_STATUS]: CLIENT_STATUS_NEW_SUBMISSION,
     [FIELD_TASK_TYPE]: TASK_TYPE_CLIENT_WORK,
     [FIELD_EFFORT]: EFFORT_OPTION_GIDS[input.effort],
+    ...target.extraFields,
   };
+  if (!target.skipClientStatus) customFields[FIELD_CLIENT_STATUS] = CLIENT_STATUS_NEW_SUBMISSION;
 
   for (const filter of input.filters) {
     if (filter.fieldGid === FIELD_DESIGN_CLIENTS) continue;
@@ -447,8 +455,10 @@ export async function deliverBrief(input: {
         name: `[${input.clientName}] ${input.brief.title}`,
         notes,
         dueOn: input.intake.due_date,
-        projectGid: INTAKE_PROJECT_GID,
-        sectionGid: INTAKE_SECTION_NEW_SUBMISSIONS,
+        projectGid: target.projectGid,
+        sectionGid: target.sectionGid,
+        extraProjectGids: target.extraProjectGids,
+        extraSectionGids: target.extraSectionGids,
         customFields: fields,
         subtasks: assembleBriefSubtasks(
           input.brief.deliverables,

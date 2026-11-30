@@ -160,6 +160,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
 
       const result = await deliverBrief({
         clientName: client.displayName,
+        slug: client.slug,
         filters: client.filters,
         intake,
         brief,

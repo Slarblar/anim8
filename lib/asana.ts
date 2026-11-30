@@ -589,8 +589,13 @@ export async function createClientSubmission(input: {
   dueOn?: string;
   projectGid: string;
   sectionGid?: string;
+  extraProjectGids?: string[];
+  extraSectionGids?: string[];
   customFields: Record<string, string>; // fieldGid -> enum option gid or text value
 }): Promise<{ gid: string; permalink_url: string }> {
+  const projects = [input.projectGid, ...(input.extraProjectGids ?? [])].filter(
+    (gid, index, all) => gid && all.indexOf(gid) === index
+  );
   const task = await asanaFetch<{ gid: string; permalink_url: string }>(`/tasks`, {
     method: 'POST',
     body: JSON.stringify({
@@ -598,7 +603,7 @@ export async function createClientSubmission(input: {
         name: input.name,
         notes: input.notes,
         due_on: input.dueOn,
-        projects: [input.projectGid],
+        projects,
         custom_fields: input.customFields,
       },
     }),
@@ -607,14 +612,17 @@ export async function createClientSubmission(input: {
   // Section membership is set as a separate call in the Asana API — a task
   // can't be created directly into a section, only added to one after.
   // Don't fail the whole submission if this move 429s; the task already exists.
-  if (input.sectionGid) {
+  const sections = [input.sectionGid, ...(input.extraSectionGids ?? [])].filter(
+    (gid): gid is string => Boolean(gid)
+  );
+  for (const sectionGid of sections) {
     try {
-      await asanaFetch(`/sections/${input.sectionGid}/addTask`, {
+      await asanaFetch(`/sections/${sectionGid}/addTask`, {
         method: 'POST',
         body: JSON.stringify({ data: { task: task.gid } }),
       });
     } catch (err) {
-      console.error(`Failed to move submission ${task.gid} into section ${input.sectionGid}`, err);
+      console.error(`Failed to move submission ${task.gid} into section ${sectionGid}`, err);
     }
   }
 
@@ -627,6 +635,8 @@ export async function createBriefIntakeTask(input: {
   dueOn?: string;
   projectGid: string;
   sectionGid?: string;
+  extraProjectGids?: string[];
+  extraSectionGids?: string[];
   customFields: Record<string, string>;
   subtasks: Array<{ name: string; notes: string }>;
   comment: string;
@@ -637,6 +647,8 @@ export async function createBriefIntakeTask(input: {
     dueOn: input.dueOn,
     projectGid: input.projectGid,
     sectionGid: input.sectionGid,
+    extraProjectGids: input.extraProjectGids,
+    extraSectionGids: input.extraSectionGids,
     customFields: input.customFields,
   });
 

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getClientBySlug, getClientPortalRedirect } from '@/lib/client-registry';
 import { createClientSubmission, enableCustomFieldEnumOption, getClientPortalTasks } from '@/lib/asana';
+import { asanaOutputForClient } from '@/lib/asana-output';
 import {
   CLIENT_STATUS_NEW_SUBMISSION,
   FIELD_CLIENT_STATUS,
   FIELD_PRIMARY_LINK,
-  INTAKE_SECTION_NEW_SUBMISSIONS,
 } from '@/lib/client-portal-asana-config';
 
 export const maxDuration = 60;
@@ -143,9 +143,11 @@ export async function POST(
   }
 
   try {
+    const target = asanaOutputForClient(client);
     const customFields: Record<string, string> = {
-      [FIELD_CLIENT_STATUS]: CLIENT_STATUS_NEW_SUBMISSION,
+      ...target.extraFields,
     };
+    if (!target.skipClientStatus) customFields[FIELD_CLIENT_STATUS] = CLIENT_STATUS_NEW_SUBMISSION;
     for (const filter of client.filters) {
       customFields[filter.fieldGid] = filter.optionGid;
     }
@@ -178,8 +180,10 @@ export async function POST(
           name: `[${client.displayName}] ${name.trim()}`,
           notes: noteParts.join('\n\n'),
           dueOn: typeof dueOn === 'string' && dueOn ? dueOn : undefined,
-          projectGid: client.intakeProjectGid,
-          sectionGid: INTAKE_SECTION_NEW_SUBMISSIONS,
+          projectGid: target.projectGid,
+          sectionGid: target.sectionGid,
+          extraProjectGids: target.extraProjectGids,
+          extraSectionGids: target.extraSectionGids,
           customFields: fields,
         });
         created = true;

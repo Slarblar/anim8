@@ -23,7 +23,11 @@ export type ClassifyFn = (args: {
   tier: "small" | "retainer";
   clientName: string;
   assetFolders?: string[]; // live subfolders of 00_ASSET_LIBRARY (retainer only)
+  /** Retainer only: the kinds this client's drive has a folder for. Default: both. */
+  kinds?: RetainerKind[];
 }) => Promise<FilingPlan>;
+
+export type RetainerKind = "asset" | "project";
 
 const NAME_RULES =
   "A short folder name for this brief in PascalCase with no spaces or punctuation, 1–4 words, " +
@@ -33,7 +37,7 @@ export function makeClaudeClassifier(
   client = new Anthropic(),
   model = process.env.ANTHROPIC_CLASSIFIER_MODEL ?? "claude-haiku-4-5",
 ): ClassifyFn {
-  return async ({ brief, tier, clientName, assetFolders = [] }) => {
+  return async ({ brief, tier, clientName, assetFolders = [], kinds = ["asset", "project"] }) => {
     const briefBlock = `<brief>\nClient: ${clientName}\nTitle: ${brief.title}\n\n${brief.text.slice(0, 12_000)}\n</brief>`;
 
     if (tier === "small") {
@@ -101,10 +105,11 @@ export function makeClaudeClassifier(
             properties: {
               kind: {
                 type: "string",
-                enum: ["asset", "project"],
+                enum: kinds,
                 description:
                   "asset = one character, prop, environment, FX element, concept, storyboard or VO piece built for reuse. " +
-                  "project = a finished animated piece with shots/sequences (a video, episode, ad, short).",
+                  "project = a finished animated piece with shots/sequences (a video, episode, ad, short)." +
+                  (kinds.length === 1 ? ` This client's drive only takes ${kinds[0]} briefs.` : ""),
               },
               asset_folder: {
                 type: "string",
@@ -138,11 +143,14 @@ export function makeClaudeClassifier(
     const name = input.name ?? brief.title;
     const reason = input.reason ?? "";
 
-    if (input.kind === "project") {
+    // A kind this drive has no folder for is filed as the other kind, flagged for review.
+    const project = input.kind === "project" ? kinds.includes("project") : !kinds.includes("asset");
+    if (project) {
       const sequences = Math.min(10, Math.max(1, Math.round(Number(input.sequences) || 1)));
-      return { tier: "retainer", kind: "project", name, sequences, confidence: asConfidence(input.confidence), reason };
+      const confidence = input.kind === "project" ? asConfidence(input.confidence) : "low";
+      return { tier: "retainer", kind: "project", name, sequences, confidence, reason };
     }
-    const valid = !!input.asset_folder && assetFolders.includes(input.asset_folder);
+    const valid = input.kind === "asset" && !!input.asset_folder && assetFolders.includes(input.asset_folder);
     return {
       tier: "retainer",
       kind: "asset",

@@ -23,8 +23,16 @@ const LINK_FIELDS: Record<DriveTier, Array<{ key: LinkKey; label: string; hint?:
   ],
   retainer: [
     { key: 'driveLink', label: 'Client Shared Drive' },
-    { key: 'assetLibraryLink', label: '00_ASSET_LIBRARY folder' },
-    { key: 'projectsActiveLink', label: '01_PROJECTS_ACTIVE folder' },
+    {
+      key: 'assetLibraryLink',
+      label: '00_ASSET_LIBRARY folder (optional)',
+      hint: 'Single assets: characters, props, environments… Leave blank if this client has none.',
+    },
+    {
+      key: 'projectsActiveLink',
+      label: '01_PROJECTS_ACTIVE folder (optional)',
+      hint: 'Full animation projects. At least one of these two folders is required.',
+    },
   ],
 };
 

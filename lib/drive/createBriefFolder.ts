@@ -5,7 +5,7 @@
 // brief returns the existing folder, or finishes building it if a previous run died halfway.
 
 import { buildTree, datePrefix, ensurePath, ensureTextFile, toFolderName, uniqueChildName } from "./build";
-import type { BriefInput, ClassifyFn, FilingPlan } from "./classify";
+import type { BriefInput, ClassifyFn, FilingPlan, RetainerKind } from "./classify";
 import type { DriveItem, DriveOps } from "./ops";
 import { validateRecord, type ClientRecord, type Registry } from "./registry";
 import {
@@ -80,12 +80,17 @@ export async function createBriefFolder(
   }
 
   // 2. Classify. Retainer briefs can only be filed into asset folders that really exist.
-  const assetFolders = client.tier === "retainer" ? await ops.listFolders(client.assetLibraryFolderId!) : [];
+  const assetFolders =
+    client.tier === "retainer" && client.assetLibraryFolderId ? await ops.listFolders(client.assetLibraryFolderId) : [];
+  const kinds: RetainerKind[] = [];
+  if (client.assetLibraryFolderId) kinds.push("asset");
+  if (client.projectsActiveFolderId) kinds.push("project");
   const plan = await classify({
     brief,
     tier: client.tier,
     clientName: client.displayName,
     assetFolders: assetFolders.map((f) => f.name).filter((n) => !n.startsWith("_")),
+    ...(client.tier === "retainer" ? { kinds } : {}),
   });
 
   // 3. Where does it go?
@@ -117,11 +122,13 @@ async function parentFor(
     return triage ? (await ensurePath(ops, base, ["_TRIAGE"])).id : base;
   }
   if (plan.kind === "project") {
-    const base = client.projectsActiveFolderId!;
+    const base = client.projectsActiveFolderId;
+    if (!base) throw new Error(`"${client.slug}" has no 01_PROJECTS_ACTIVE folder for a project brief`);
     return triage ? (await ensurePath(ops, base, ["_TRIAGE"])).id : base;
   }
+  if (!client.assetLibraryFolderId) throw new Error(`"${client.slug}" has no 00_ASSET_LIBRARY folder for an asset brief`);
   const match = assetFolders.find((f) => f.name === plan.assetFolder);
-  if (triage || !match) return (await ensurePath(ops, client.assetLibraryFolderId!, ["_TRIAGE"])).id;
+  if (triage || !match) return (await ensurePath(ops, client.assetLibraryFolderId, ["_TRIAGE"])).id;
   return match.id;
 }
 

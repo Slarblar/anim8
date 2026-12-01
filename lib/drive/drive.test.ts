@@ -5,7 +5,7 @@ import { datePrefix, toFolderName } from "./build";
 import { createLimiter, type DriveItem, type DriveOps } from "./ops";
 import { onboardSmallClient } from "./onboardClient";
 import { csvCell, recordsFromCsv, REGISTRY_COLUMNS, type ClientRecord, type Registry } from "./registry";
-import type { ClassifyFn, FilingPlan } from "./classify";
+import { makeClaudeClassifier, type ClassifyFn, type FilingPlan } from "./classify";
 import { animationProjectTree, countFolders, smallBriefTree, ASSET_TEMPLATES } from "./templates";
 
 // ── in-memory Drive ────────────────────────────────────────
@@ -296,6 +296,59 @@ test("admin settings → registry record, with validation", () => {
   assert.equal(recordFromSettings({ slug: "y", displayName: "Y", tier: null }), null);
   assert.deepEqual(validateSettings({ slug: "y", displayName: "Y", tier: null }), []);
   const problems = validateSettings({ slug: "z", displayName: "Z", tier: "retainer", assetLibraryLink: "1AssetLib0000" });
-  assert.ok(problems.some((p) => /Shared Drive link/.test(p)));
-  assert.ok(problems.some((p) => /projects active/i.test(p)));
+  assert.deepEqual(problems, ["Paste the client's Shared Drive link"]);
+  assert.deepEqual(validateSettings({ slug: "z", displayName: "Z", tier: "retainer", driveLink: "0ASaoDrive0000" }), [
+    "Paste the 00_ASSET_LIBRARY or 01_PROJECTS_ACTIVE folder link (at least one)",
+  ]);
+  assert.deepEqual(validateSettings({ slug: "z", displayName: "Z", tier: "retainer", driveLink: "0ASaoDrive0000", projectsActiveLink: "1Projects00000" }), []);
+});
+
+test("retainer with only an asset library: classifier is told, assets file normally", async () => {
+  const assetOnly: Registry = { get: async () => ({ ...retainerClient, projectsActiveFolderId: undefined }) };
+  const drive = retainerDrive();
+  let kinds: string[] | undefined;
+  const res = await createBriefFolder(
+    { clientSlug: "saohouse", brief: { id: "o1", title: "Cup Demon", text: "x" }, now },
+    {
+      ops: drive,
+      registry: assetOnly,
+      fetchFile,
+      classify: async (args) => ((kinds = args.kinds), { tier: "retainer", kind: "asset", name: "Cup Demon", assetFolder: "CHARACTERS", confidence: "high", reason: "" }),
+    },
+  );
+  assert.deepEqual(kinds, ["asset"]);
+  assert.equal(drive.pathOf(res.folderId), "ASSET_LIB/CHARACTERS/20261201_CupDemon");
+});
+
+test("retainer with only a projects folder never lists a missing asset library", async () => {
+  const projectsOnly: Registry = { get: async () => ({ ...retainerClient, assetLibraryFolderId: undefined }) };
+  const drive = new FakeDrive(["PROJECTS"]);
+  let kinds: string[] | undefined;
+  const res = await createBriefFolder(
+    { clientSlug: "saohouse", brief: { id: "o2", title: "Teaser", text: "x" }, now },
+    {
+      ops: drive,
+      registry: projectsOnly,
+      fetchFile,
+      classify: async (args) => ((kinds = args.kinds), { tier: "retainer", kind: "project", name: "Teaser", sequences: 1, confidence: "high", reason: "" }),
+    },
+  );
+  assert.deepEqual(kinds, ["project"]);
+  assert.equal(drive.pathOf(res.folderId), "PROJECTS/20261201_Teaser");
+});
+
+test("Claude classifier can't pick a kind the drive has no folder for", async () => {
+  const fakeClaude = (input: Record<string, unknown>) =>
+    ({ messages: { create: async () => ({ content: [{ type: "tool_use", input }] }) } }) as never;
+  const brief = { id: "k", title: "Launch", text: "x" };
+  const asProject = await makeClaudeClassifier(fakeClaude({ kind: "project", name: "Launch", sequences: 2, confidence: "high", reason: "" }))({
+    brief, tier: "retainer", clientName: "Sao", assetFolders: ["CHARACTERS"], kinds: ["asset"],
+  });
+  assert.equal(asProject.tier === "retainer" && asProject.kind, "asset");
+  assert.equal(asProject.confidence, "low");
+  const asAsset = await makeClaudeClassifier(fakeClaude({ kind: "asset", asset_folder: "CHARACTERS", name: "Cup", confidence: "high", reason: "" }))({
+    brief, tier: "retainer", clientName: "Sao", kinds: ["project"],
+  });
+  assert.equal(asAsset.tier === "retainer" && asAsset.kind, "project");
+  assert.equal(asAsset.confidence, "low");
 });

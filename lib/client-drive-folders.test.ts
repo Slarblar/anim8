@@ -98,14 +98,22 @@ beforeEach(() => {
 
 describe('admin Drive filing settings', () => {
   it('blocks incomplete setups and lists every problem', async () => {
-    const res = await patch({ driveTier: 'retainer', assetLibraryLink: ID });
+    const res = await patch({ driveTier: 'retainer' });
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.problems.some((p: string) => /Shared Drive link/.test(p))).toBe(true);
-    expect(body.problems.some((p: string) => /projects active/i.test(p))).toBe(true);
+    expect(body.problems).toEqual([
+      "Paste the client's Shared Drive link",
+      'Paste the 00_ASSET_LIBRARY or 01_PROJECTS_ACTIVE folder link (at least one)',
+    ]);
     expect((await getClientBySlug('acme'))?.driveFiling).toBeUndefined();
 
     expect((await patch({ driveTier: 'small', designFilesLink: 'not a link', clientAssetsLink: ID })).status).toBe(400);
+  });
+
+  it('saves a retainer with only an asset library, like Sao House', async () => {
+    const res = await patch({ driveTier: 'retainer', driveLink: ID, assetLibraryLink: ID, projectsActiveLink: '' });
+    expect(res.status).toBe(200);
+    expect((await getClientBySlug('acme'))?.driveFiling).toEqual({ driveTier: 'retainer', driveLink: ID, assetLibraryLink: ID });
   });
 
   it('saves only the links for the chosen tier, and clears with null', async () => {

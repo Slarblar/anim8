@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FiUpload } from 'react-icons/fi';
+import { FiFolder, FiUpload } from 'react-icons/fi';
 import {
   MAX_UPLOAD_BATCH,
   MAX_UPLOAD_BYTES,
@@ -93,13 +93,14 @@ export function ClientFolderUpload({
   folderUrl: string;
   sharedDrive?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const filesRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
   const [screen, setScreen] = useState<Screen | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [finished, setFinished] = useState<string[]>([]);
 
   useEffect(() => {
-    const input = inputRef.current;
+    const input = folderRef.current;
     if (!input) return;
     input.setAttribute('webkitdirectory', '');
     input.setAttribute('directory', '');
@@ -181,13 +182,13 @@ export function ClientFolderUpload({
     const count = plans.reduce((sum, plan) => sum + plan.files.length, 0);
     if (!count) {
       setScreen({
-        folderName: 'Folder',
+        folderName: 'Upload',
         startedAt: Date.now(),
         loaded: 0,
         total: 0,
         fileIndex: 0,
         fileCount: 0,
-        error: 'That folder has no files to upload.',
+        error: 'Nothing there to upload.',
       });
       return;
     }
@@ -199,7 +200,7 @@ export function ClientFolderUpload({
         total: 0,
         fileIndex: 0,
         fileCount: count,
-        error: `Choose a folder with ${MAX_UPLOAD_BATCH} files or fewer.`,
+        error: `Choose ${MAX_UPLOAD_BATCH} files or fewer.`,
       });
       return;
     }
@@ -232,7 +233,7 @@ export function ClientFolderUpload({
     } catch (err) {
       setScreen((current) =>
         current
-          ? { ...current, error: err instanceof Error ? err.message : 'Could not upload that folder.' }
+          ? { ...current, error: err instanceof Error ? err.message : 'Could not upload those files.' }
           : current
       );
     }
@@ -253,25 +254,48 @@ export function ClientFolderUpload({
     >
       <p>
         {sharedDrive
-          ? 'Choose a folder of footage or any other files. It lands in your shared drive with today’s date.'
-          : 'Choose a folder of footage or any other files. It lands in your folder with today’s date.'}
+          ? 'Upload files or a folder. They land in your shared drive with today’s date.'
+          : 'Upload files or a folder. They land in your folder with today’s date.'}
       </p>
       <div className="room-upload-actions">
         <button
           type="button"
           className="room-upload-btn"
           disabled={Boolean(screen && !screen.error)}
-          onClick={() => inputRef.current?.click()}
+          onClick={() => filesRef.current?.click()}
         >
           <FiUpload aria-hidden />
           Upload files
+        </button>
+        <button
+          type="button"
+          className="room-upload-btn room-upload-btn-folder"
+          disabled={Boolean(screen && !screen.error)}
+          onClick={() => folderRef.current?.click()}
+        >
+          <FiFolder aria-hidden />
+          Upload folder
         </button>
         <a href={folderUrl} target="_blank" rel="noopener noreferrer">
           {sharedDrive ? 'Open shared drive' : 'Open folder'}
         </a>
       </div>
       <input
-        ref={inputRef}
+        ref={filesRef}
+        className="sr-only"
+        type="file"
+        multiple
+        aria-label="Upload files"
+        onChange={(event) => {
+          const picked = Array.from(event.target.files ?? []).map((file) =>
+            withRelativePath(file, file.name)
+          );
+          event.target.value = '';
+          void start(picked);
+        }}
+      />
+      <input
+        ref={folderRef}
         className="sr-only"
         type="file"
         multiple

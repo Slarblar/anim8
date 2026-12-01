@@ -33,6 +33,7 @@
 .room-upload-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.85rem 1.1rem; }
 .room-upload-btn { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; padding:.65rem 1.05rem; border:1px solid transparent; border-radius:30px; background:#c5eda5; color:#182117; font-weight:650; font-size:.92rem; }
 .room-upload-btn-folder { background:#222426; border-color:var(--room-line); color:#f5f5f0; }
+.room-upload-veil .room-upload-btn-folder { background:transparent; border-color:rgba(255,255,255,.4); color:#f6f5f0; }
 .room-upload-btn:disabled { opacity:.55; }
 .room-upload-actions a { color:#d7dece; font-size:.92rem; text-decoration:underline; text-underline-offset:.18em; }
 .room-upload-list { margin:.85rem 0 0; padding:0; list-style:none; }

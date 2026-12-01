@@ -693,6 +693,17 @@ export async function addBriefReferenceComment(taskGid: string, text: string): P
   });
 }
 
+/** Adds a line to the end of the task description, unless it's already there. */
+export async function appendTaskNotes(taskGid: string, line: string): Promise<void> {
+  const task = await asanaFetch<{ notes?: string }>(`/tasks/${taskGid}?opt_fields=notes`);
+  const notes = task.notes ?? '';
+  if (notes.includes(line)) return;
+  await asanaFetch(`/tasks/${taskGid}`, {
+    method: 'PUT',
+    body: JSON.stringify({ data: { notes: notes ? `${notes}\n\n${line}` : line } }),
+  });
+}
+
 /**
  * Streams a file straight through to Asana's attachment endpoint —
  * nothing touches our own storage or the client's browser twice.

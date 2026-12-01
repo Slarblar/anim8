@@ -1,6 +1,8 @@
 import { resolveClientPortal } from '@/lib/client-portal-access';
 import { ClientPortal } from '@/components/clients/ClientPortal';
 import { getClientPortalTasks } from '@/lib/asana';
+import { requireAdminSession } from '@/lib/auth-guards';
+import { getBriefFolders } from '@/lib/client-drive-folders';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,12 +36,23 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
       'We could not load your projects right now. You can still submit a new request below.';
   }
 
+  // Internal Drive links: only rendered for studio admins previewing the portal.
+  let studioDriveFolders: Record<string, string> | undefined;
+  if (await requireAdminSession()) {
+    const gids = [...pendingProjects, ...approvedProjects, ...activeProjects, ...pastProjects].map((t) => t.gid);
+    studioDriveFolders = await getBriefFolders(gids).catch((err) => {
+      console.error('Failed to load brief Drive folders', err);
+      return undefined;
+    });
+  }
+
   return (
     <ClientPortal
       slug={client.slug}
       displayName={client.displayName}
       driveFolderUrl={client.driveFolderUrl}
       frameReviewLinks={client.frameReviewLinks}
+      studioDriveFolders={studioDriveFolders}
       pendingProjects={pendingProjects}
       approvedProjects={approvedProjects}
       activeProjects={activeProjects}

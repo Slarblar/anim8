@@ -3,19 +3,29 @@ import { requireAdminSession } from '@/lib/auth-guards';
 import {
   deactivateClientLink,
   deleteClientLink,
+  DriveFilingError,
   reactivateClientLink,
   renameClientLink,
+  updateClientDriveFiling,
   updateClientDriveFolder,
   updateFrameReviewLinks,
   updateClientEngagement,
 } from '@/lib/client-registry';
 
 type PatchBody = {
-  action?: 'deactivate' | 'reactivate' | 'rename' | 'setDriveFolder' | 'setEngagement' | 'setFrameReviewLinks';
+  action?:
+    | 'deactivate'
+    | 'reactivate'
+    | 'rename'
+    | 'setDriveFolder'
+    | 'setDriveFiling'
+    | 'setEngagement'
+    | 'setFrameReviewLinks';
   links?: unknown;
   previous?: unknown;
   newSlug?: string;
   driveFolderUrl?: string;
+  driveFiling?: unknown;
   engagement?: string;
 };
 
@@ -45,6 +55,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { slug: stri
       await updateFrameReviewLinks(params.slug, body.links, body.previous);
     } else if (body.action === 'setDriveFolder') {
       await updateClientDriveFolder(params.slug, body.driveFolderUrl ?? '');
+    } else if (body.action === 'setDriveFiling') {
+      await updateClientDriveFiling(params.slug, body.driveFiling ?? null);
     } else if (body.action === 'setEngagement') {
       if (!body.engagement?.trim()) {
         return NextResponse.json({ error: 'Choose a client type.' }, { status: 400 });
@@ -56,6 +68,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { slug: stri
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    if (err instanceof DriveFilingError) {
+      return NextResponse.json({ error: 'Fix these before saving.', problems: err.problems }, { status: 400 });
+    }
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Action failed.' },
       { status: 400 }

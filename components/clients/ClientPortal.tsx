@@ -11,7 +11,7 @@ import type {
 import { motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ClientPortalShell } from './ClientPortalShell';
 import { ClientRejectModal } from './ClientRejectModal';
 import { PortalDismissibleAlert } from './PortalDismissibleAlert';
@@ -42,6 +42,8 @@ type ClientPortalProps = {
   displayName: string;
   driveFolderUrl?: string;
   frameReviewLinks?: FrameReviewLink[];
+  /** Asana task gid → internal Drive folder. Only passed for admin sessions. */
+  studioDriveFolders?: Record<string, string>;
   pendingProjects: ClientPortalTask[];
   approvedProjects: ClientPortalApprovedTask[];
   activeProjects: ClientPortalActiveTask[];
@@ -52,6 +54,9 @@ type ClientPortalProps = {
 };
 
 const PROGRESS_POLL_MS = 45_000;
+
+const NO_DRIVE_FOLDERS: Record<string, string> = {};
+const StudioDriveFoldersContext = createContext<Record<string, string>>(NO_DRIVE_FOLDERS);
 
 function formatDueDate(dueOn: string | null): string {
   if (!dueOn) return '—';
@@ -304,6 +309,7 @@ function CollapsibleTaskCard({
   index: number;
 }) {
   const reduce = useReducedMotion();
+  const studioDriveFolderUrl = useContext(StudioDriveFoldersContext)[task.gid];
   // Neither pending, approved, nor past — the "active pipeline" card variant, where
   // due date + progress are the most important info and should stay visible
   // even while collapsed.
@@ -380,6 +386,18 @@ function CollapsibleTaskCard({
       >
         <div className="portal-task-expand-inner">
           <TaskMetaRow task={task} hideDate />
+          {studioDriveFolderUrl ? (
+            <a
+              href={studioDriveFolderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-cyan hover:underline"
+            >
+              <FiFolder aria-hidden />
+              Drive folder (studio only)
+              <FiExternalLink aria-hidden />
+            </a>
+          ) : null}
           {pendingSection && slug && onApprove && onReject ? (
             <>
               {task.progress.percent !== null ? <ProgressBar progress={task.progress} /> : null}
@@ -631,6 +649,7 @@ export function ClientPortal({
   displayName,
   driveFolderUrl,
   frameReviewLinks = [],
+  studioDriveFolders = NO_DRIVE_FOLDERS,
   pendingProjects: initialPending,
   approvedProjects: initialApproved,
   activeProjects: initialActive,
@@ -741,6 +760,7 @@ export function ClientPortal({
   );
 
   return (
+    <StudioDriveFoldersContext.Provider value={studioDriveFolders}>
     <ClientPortalShell slug={slug} wide>
       <div className="room-home">
         <div className="room-intro">
@@ -857,5 +877,6 @@ export function ClientPortal({
         onSubmit={handleRejectSubmit}
       />
     </ClientPortalShell>
+    </StudioDriveFoldersContext.Provider>
   );
 }

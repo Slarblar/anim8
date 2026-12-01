@@ -59,3 +59,8 @@ next-env.d.ts
 *.mkv
 
 .env*
+
+# Drive folder bot: service-account keys and the local client registry export
+*.json.key
+clients.csv
+clients.draft.csv

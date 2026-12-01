@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { FrameReviewLink } from '@/lib/frame-review-links';
 import { FrameReviewLinksEditor } from './FrameReviewLinksEditor';
+import { DriveFilingEditor } from './DriveFilingEditor';
 import { useCallback, useEffect, useState } from 'react';
 import type { ClientRecord } from '@/lib/client-registry';
 import { CLIENT_ENGAGEMENTS, type ClientEngagementId } from '@/lib/creative-session';
@@ -607,6 +608,7 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
   const [newSlug, setNewSlug] = useState(client.slug);
   const [reviewEdit, setReviewEdit] = useState<{ links: FrameReviewLink[]; previous: FrameReviewLink[] } | null>(null);
   const [editingDrive, setEditingDrive] = useState(false);
+  const [editingFiling, setEditingFiling] = useState(false);
   const [driveFolderUrl, setDriveFolderUrl] = useState(client.driveFolderUrl ?? '');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -836,6 +838,29 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
           </button>
         </div>
       ) : null}
+
+      <div className="border-t border-white/10 pt-3">
+        {editingFiling ? (
+          <DriveFilingEditor
+            slug={client.slug}
+            value={client.driveFiling}
+            onCancel={() => setEditingFiling(false)}
+            onSaved={() => {
+              setEditingFiling(false);
+              onChanged();
+            }}
+          />
+        ) : (
+          <button type="button" className={adminBtnSecondary} onClick={() => setEditingFiling(true)}>
+            Drive filing:{' '}
+            {client.driveFiling?.driveTier === 'small'
+              ? 'Small client'
+              : client.driveFiling?.driveTier === 'retainer'
+                ? 'Retainer drive'
+                : 'Not set up'}
+          </button>
+        )}
+      </div>
 
       <div className="border-t border-white/10 pt-3">
         {reviewEdit ? <div className="space-y-3">

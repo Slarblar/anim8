@@ -4,10 +4,29 @@ import { unstable_noStore as noStore } from 'next/cache';
 import type { ClientFieldFilter } from './asana';
 import { isClientEngagement, type ClientEngagementId } from './creative-session';
 import { getKv } from './kv';
+import { parseDriveFolderId, validateSettings } from './drive/registry';
 
 // Lowercase alphanumeric only, 10 chars — no ambiguous characters, easy to
 // read aloud if you ever need to give someone a link over the phone.
 const nanoid = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 10);
+
+export type DriveTier = 'small' | 'retainer';
+
+/**
+ * Where approved briefs get filed on the studio's shared drives. Internal only —
+ * never sent to the client's browser. Links are stored as pasted (URL or bare ID).
+ */
+export type DriveFilingSettings = {
+  driveTier: DriveTier;
+  /** retainer: the client's Shared Drive. small: blank uses DESIGN_DRIVE_ID. */
+  driveLink?: string;
+  designFilesLink?: string;
+  clientAssetsLink?: string;
+  /** retainer: 00_ASSET_LIBRARY */
+  assetLibraryLink?: string;
+  /** retainer: 01_PROJECTS_ACTIVE */
+  projectsActiveLink?: string;
+};
 
 export type ClientRecord = {
   slug: string;
@@ -25,6 +44,8 @@ export type ClientRecord = {
    */
   driveFolderUrl?: string;
   frameReviewLinks?: FrameReviewLink[];
+  /** Missing = folders are not created automatically for this client. */
+  driveFiling?: DriveFilingSettings;
   /**
    * How new requests open: new project, editing retainer, studio retainer, and so on.
    * Missing on older records, which are treated as a new project.
@@ -268,6 +289,73 @@ export async function updateClientDriveFolder(
 ): Promise<ClientRecord> {
   const driveFolderUrl = normalizeDriveFolderUrl(raw);
   return editClient(slug, record => ({ ...record, driveFolderUrl }));
+}
+
+const DRIVE_LINK_LABELS = [
+  ['driveLink', 'Shared Drive link'],
+  ['designFilesLink', 'Design Files link'],
+  ['clientAssetsLink', 'Client_Assets link'],
+  ['assetLibraryLink', '00_ASSET_LIBRARY link'],
+  ['projectsActiveLink', '01_PROJECTS_ACTIVE link'],
+] as const;
+
+export class DriveFilingError extends Error {
+  constructor(readonly problems: string[]) {
+    super(problems.join('. '));
+  }
+}
+
+/** Keeps only the links that apply to the chosen tier; null clears the setup. */
+export function normalizeDriveFiling(raw: unknown): DriveFilingSettings | undefined {
+  if (raw == null) return undefined;
+  const input = raw as Record<string, unknown>;
+  const text = (key: string) => {
+    const value = typeof input[key] === 'string' ? (input[key] as string).trim() : '';
+    return value || undefined;
+  };
+  const tier = input.driveTier;
+  if (tier === null || tier === '' || tier === undefined) return undefined;
+  if (tier === 'small') {
+    return {
+      driveTier: 'small',
+      driveLink: text('driveLink'),
+      designFilesLink: text('designFilesLink'),
+      clientAssetsLink: text('clientAssetsLink'),
+    };
+  }
+  if (tier === 'retainer') {
+    return {
+      driveTier: 'retainer',
+      driveLink: text('driveLink'),
+      assetLibraryLink: text('assetLibraryLink'),
+      projectsActiveLink: text('projectsActiveLink'),
+    };
+  }
+  throw new DriveFilingError(['Choose small or retainer.']);
+}
+
+/** Throws DriveFilingError listing every problem; returns the settings to store. */
+export function checkDriveFiling(slug: string, raw: unknown): DriveFilingSettings | undefined {
+  const driveFiling = normalizeDriveFiling(raw);
+  if (!driveFiling) return undefined;
+  const unreadable = DRIVE_LINK_LABELS.filter(
+    ([key]) => driveFiling[key] && !parseDriveFolderId(driveFiling[key])
+  ).map(([, label]) => `${label} is not a Drive folder link or ID`);
+  if (unreadable.length) throw new DriveFilingError(unreadable);
+  const problems = validateSettings({
+    slug,
+    displayName: slug,
+    tier: driveFiling.driveTier,
+    ...driveFiling,
+  });
+  if (problems.length) throw new DriveFilingError(problems);
+  return driveFiling;
+}
+
+/** Set or clear where this client's approved briefs are filed. Blocks incomplete setups. */
+export async function updateClientDriveFiling(slug: string, raw: unknown): Promise<ClientRecord> {
+  const driveFiling = checkDriveFiling(slug, raw);
+  return editClient(slug, record => ({ ...record, driveFiling }));
 }
 
 /**

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { waitUntil } from '@vercel/functions';
 import { z } from 'zod';
 import { clientBlobToken } from '@/lib/blob-credentials';
 import {
@@ -27,6 +28,7 @@ import {
 } from '@/lib/conversational-brief-context';
 import { submitConversationDraft } from '@/lib/conversational-brief-submit';
 import { getClientBySlug, getClientPortalRedirect } from '@/lib/client-registry';
+import { fileSubmittedBrief } from '@/lib/client-drive-folders';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -349,6 +351,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
         draftId: body.draftId,
         operationId: body.operationId,
       });
+      if (client.driveFiling) waitUntil(fileSubmittedBrief(client, draft));
       return response(draft);
     }
   } catch (error) {

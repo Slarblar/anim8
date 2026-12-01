@@ -29,12 +29,9 @@
 .s-credits-track {
   display: flex;
   width: max-content;
-  animation: s-credits-marquee var(--credits-duration, 56s) linear infinite;
+  animation: s-credits-marquee var(--credits-duration, calc(56s / 1.1 / 1.05)) linear infinite;
   will-change: transform;
   backface-visibility: hidden;
-}
-.s-credits-carousel:hover .s-credits-track {
-  animation-play-state: paused;
 }
 .s-credits-set {
   display: flex;

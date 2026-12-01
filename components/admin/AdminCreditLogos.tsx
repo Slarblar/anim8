@@ -99,8 +99,8 @@ export function AdminCreditLogos({ initialLogos }: { initialLogos: CreditLogo[] 
       <div>
         <h1 className={adminSectionTitle}>Credit carousel</h1>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          These names run under the studio introduction. Leave the logo empty to use the site&apos;s text styling.
-          Scale is how much of the carousel row the image fills. 100% matches the row height.
+          Manage the looping homepage credit strip here. Each entry can use the original text wordmark or an uploaded logo (SVG recommended).
+          Set the link, adjust the logo scale, and save to publish.
         </p>
       </div>
 
@@ -129,7 +129,7 @@ export function AdminCreditLogos({ initialLogos }: { initialLogos: CreditLogo[] 
               </div>
               <div className="grid gap-3 min-[640px]:grid-cols-2">
                 <label>
-                  <span className={adminLabel}>Name</span>
+                  <span className={adminLabel}>Name / plain text</span>
                   <input className={adminInput} value={logo.name} onChange={(event) => update(logo.id, { name: event.target.value })} />
                 </label>
                 <label>
@@ -164,7 +164,7 @@ export function AdminCreditLogos({ initialLogos }: { initialLogos: CreditLogo[] 
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <label className={adminBtnSecondary}>
-                {busy === logo.id ? 'Uploading…' : logo.logoUrl ? 'Replace logo' : 'Upload logo'}
+                {busy === logo.id ? 'Uploading…' : logo.logoUrl ? 'Replace logo' : 'Upload logo (SVG)'}
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/svg+xml"
@@ -179,7 +179,7 @@ export function AdminCreditLogos({ initialLogos }: { initialLogos: CreditLogo[] 
               </label>
               {logo.logoUrl ? (
                 <button type="button" className={adminBtnGhost} onClick={() => update(logo.id, { logoUrl: null })}>
-                  Use text style
+                  Use plain text
                 </button>
               ) : null}
               <button type="button" className={adminBtnGhost} onClick={() => move(index, -1)} disabled={index === 0}>

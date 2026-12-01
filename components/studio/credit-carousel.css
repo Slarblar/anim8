@@ -1,69 +1,117 @@
 .s-credits-carousel {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-}
-.s-credits-viewport {
+  container-type: inline-size;
   overflow: hidden;
   flex: 1;
   min-width: 0;
+  --credits-row-height: 44px;
+  --credits-visible: var(--credits-fit, 4);
+  --credits-logo-max: 70px;
 }
 .s-credits-track {
   display: flex;
-  transition: transform 0.45s cubic-bezier(0.22, 0.75, 0.15, 1);
+  width: max-content;
+  animation: s-credits-marquee var(--credits-duration, 28s) linear infinite;
 }
-.s-credits-carousel.is-reduced .s-credits-track {
-  transition: none;
+.s-credits-carousel:hover .s-credits-track {
+  animation-play-state: paused;
+}
+.s-credits-set {
+  display: flex;
+  align-items: center;
+  flex: none;
+  /* An explicit cycle width avoids intrinsic flex sizing shrinking the track.
+     Both copies have identical geometry, so -50% is exactly one cycle. */
+  width: calc(100cqi / var(--credits-visible) * var(--credits-count));
 }
 .s-credits-slide {
-  flex: 0 0 calc(100% / var(--credits-visible, 4));
+  flex: 0 0 calc(100% / var(--credits-count));
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
-  padding-inline: 0.65rem;
+  min-height: var(--credits-row-height);
 }
 .s-credits-slide a {
-  width: 100%;
-  height: 64px;
-  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--credits-row-height);
+  max-width: 100%;
   color: inherit;
   text-decoration: none;
+  font-size: clamp(1.05rem, 1.5vw, 1.45rem);
+  letter-spacing: -0.045em;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.s-credits-slide a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-credits-slide a:hover {
+  color: var(--bright, #9cdd63);
 }
 .s-credits-slide img {
   display: block;
-  height: var(--logo-scale, 100%);
+  /* Use a definite length so the admin scale is not resolved against an
+     auto-height parent. The mark stays inside its slot. */
+  height: calc(var(--credits-row-height) * var(--logo-scale, 1));
   width: auto;
-  max-width: 92%;
-  max-height: 100%;
+  max-width: 100%;
+  max-height: var(--credits-logo-max);
   object-fit: contain;
 }
-.s-credits-nav {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  border: 1px solid rgba(235, 237, 230, 0.28);
-  background: transparent;
-  color: inherit;
-  font-size: 1.25rem;
-  line-height: 1;
-  cursor: pointer;
+.s-credits-carousel.is-static .s-credits-track {
+  animation: none;
+  width: 100%;
 }
-.s-credits-nav:hover {
-  border-color: #9cdd63;
-  color: #9cdd63;
+.s-credits-carousel.is-static .s-credits-set {
+  width: 100%;
 }
-.s-credits-nav:disabled {
-  opacity: 0.35;
-  cursor: default;
+@keyframes s-credits-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
 @media (max-width: 760px) {
-  .s-credits-slide {
-    flex-basis: calc(100% / var(--credits-visible, 2));
-    padding-inline: 0.4rem;
+  .s-credits-carousel {
+    --credits-visible: var(--credits-fit-mobile, 2);
+    --credits-row-height: 34px;
+    --credits-logo-max: 60px;
   }
   .s-credits-slide a {
-    height: 52px;
-    min-height: 52px;
     font-size: 1.03rem;
+  }
+}
+/* A stationary, wrapping row makes every original link reachable by keyboard
+   and gives reduced-motion visitors access to the complete list. */
+.s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-track {
+  animation: none;
+  width: 100%;
+}
+.s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-set {
+  width: 100%;
+  flex-wrap: wrap;
+}
+.s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-set + .s-credits-set {
+  display: none;
+}
+.s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-slide {
+  flex-basis: calc(100% / var(--credits-visible));
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-credits-track {
+    animation: none;
+    width: 100%;
+  }
+  .s-credits-set + .s-credits-set {
+    display: none;
+  }
+  .s-credits-set {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .s-credits-slide {
+    flex-basis: calc(100% / var(--credits-visible));
   }
 }

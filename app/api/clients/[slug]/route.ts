@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getClientBySlug, getClientPortalRedirect } from '@/lib/client-registry';
+import { portalTasksForViewer } from '@/lib/client-final-links';
+import { requireAdminSession } from '@/lib/auth-guards';
 import { createClientSubmission, enableCustomFieldEnumOption, getClientPortalTasks } from '@/lib/asana';
 import { asanaOutputForClient } from '@/lib/asana-output';
 import {
@@ -80,7 +82,13 @@ export async function GET(
       client.intakeProjectGid,
       { engagement: client.engagement, names: [client.displayName, client.slug] }
     );
-    return NextResponse.json(tasks);
+    const admin = await requireAdminSession();
+    return NextResponse.json(
+      portalTasksForViewer(tasks, {
+        shareFinalLinks: client.shareFinalLinks === true,
+        studio: Boolean(admin),
+      })
+    );
   } catch (err) {
     console.error('Client task fetch failed', err);
     return NextResponse.json(

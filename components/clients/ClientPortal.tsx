@@ -17,6 +17,7 @@ import { ClientRejectModal } from './ClientRejectModal';
 import { PortalDismissibleAlert } from './PortalDismissibleAlert';
 import { FiMessageSquare, FiPlay, FiFolder, FiCalendar, FiExternalLink } from 'react-icons/fi';
 import type { FrameReviewLink } from '@/lib/frame-review-links';
+import { clientFinalLinkUrl } from '@/lib/client-final-links';
 import {
   pipelineBadgeClass,
   portalAlertWarning,
@@ -43,6 +44,8 @@ type ClientPortalProps = {
   displayName: string;
   driveFolderUrl?: string;
   frameReviewLinks?: FrameReviewLink[];
+  /** Partner clients see each project's Asana "Link Final" on the card. */
+  shareFinalLinks?: boolean;
   /** Asana task gid → internal Drive folder. Only passed for admin sessions. */
   studioDriveFolders?: Record<string, string>;
   /** Studio admins can file a Drive folder when Asana's Link Final column is empty. */
@@ -156,6 +159,21 @@ function BillingSummary({ tasks }: { tasks: PortalTask[] }) {
         <dd className="mt-1 text-sm text-white font-mono">{formatCost(totals.final)}</dd>
       </div>
     </dl>
+  );
+}
+
+function FinalDeliverableLink({ href, projectName }: { href: string; projectName: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Final link for ${projectName}`}
+      className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-cyan hover:underline"
+    >
+      Final link
+      <FiExternalLink aria-hidden />
+    </a>
   );
 }
 
@@ -300,6 +318,7 @@ function CollapsibleTaskCard({
   onReject,
   onGenerateFolder,
   canGenerateFolders,
+  shareFinalLinks,
   index,
 }: {
   task: PortalTask;
@@ -316,10 +335,12 @@ function CollapsibleTaskCard({
   onReject?: (task: ClientPortalTask) => void;
   onGenerateFolder?: (taskGid: string) => void;
   canGenerateFolders?: boolean;
+  shareFinalLinks?: boolean;
   index: number;
 }) {
   const reduce = useReducedMotion();
   const studioDriveFolderUrl = useContext(StudioDriveFoldersContext)[task.gid];
+  const finalHref = shareFinalLinks ? clientFinalLinkUrl(task.finalLink) : null;
   // Neither pending, approved, nor past — the "active pipeline" card variant, where
   // due date + progress are the most important info and should stay visible
   // even while collapsed.
@@ -407,6 +428,8 @@ function CollapsibleTaskCard({
 
       {isActiveVariant ? <ProgressBar progress={task.progress} /> : null}
 
+      {finalHref ? <FinalDeliverableLink href={finalHref} projectName={task.name} /> : null}
+
       <div
         className={`portal-task-expand ${expanded ? 'portal-task-expand--open' : ''}`}
         aria-hidden={!expanded}
@@ -459,6 +482,7 @@ function TaskList({
   onReject,
   onGenerateFolder,
   canGenerateFolders,
+  shareFinalLinks,
 }: {
   tasks: PortalTask[];
   emptyMessage: string;
@@ -474,6 +498,7 @@ function TaskList({
   onReject?: (task: ClientPortalTask) => void;
   onGenerateFolder?: (taskGid: string) => void;
   canGenerateFolders?: boolean;
+  shareFinalLinks?: boolean;
 }) {
   const [expandedGids, setExpandedGids] = useState<Set<string>>(() => defaultExpandedTaskGids(tasks));
   const seenGidsRef = useRef<Set<string>>(new Set(tasks.map((task) => task.gid)));
@@ -541,6 +566,7 @@ function TaskList({
           onReject={onReject}
           onGenerateFolder={onGenerateFolder}
           canGenerateFolders={canGenerateFolders}
+          shareFinalLinks={shareFinalLinks}
         />
       ))}
     </ul>
@@ -572,11 +598,13 @@ function groupArchives(tasks: ClientPortalPastTask[]): { year: string; tasks: Cl
 function ArchiveSection({
   tasks,
   canGenerateFolders,
+  shareFinalLinks,
   actionLoadingGid,
   onGenerateFolder,
 }: {
   tasks: ClientPortalPastTask[];
   canGenerateFolders?: boolean;
+  shareFinalLinks?: boolean;
   actionLoadingGid?: string | null;
   onGenerateFolder?: (taskGid: string) => void;
 }) {
@@ -683,6 +711,7 @@ function ArchiveSection({
                   pastSection
                   nested
                   canGenerateFolders={canGenerateFolders}
+                  shareFinalLinks={shareFinalLinks}
                   actionLoadingGid={actionLoadingGid}
                   onGenerateFolder={onGenerateFolder}
                 />
@@ -700,6 +729,7 @@ export function ClientPortal({
   displayName,
   driveFolderUrl,
   frameReviewLinks = [],
+  shareFinalLinks = false,
   studioDriveFolders = NO_DRIVE_FOLDERS,
   pendingProjects: initialPending,
   approvedProjects: initialApproved,
@@ -844,7 +874,7 @@ export function ClientPortal({
             <span className="room-action-label">Open chat</span>
           </Link>
           <section className="room-reviews" aria-labelledby="room-reviews-title">
-            <div className="room-review-heading"><FiPlay size={23} aria-hidden /><h2 id="room-reviews-title">Frame.io reviews</h2></div>
+            <div className="room-review-heading"><FiPlay size={23} aria-hidden /><h2 id="room-reviews-title">Your Videos</h2></div>
             {frameReviewLinks.length ? <ul>{frameReviewLinks.map(link => <li key={link.url}>
               <a href={link.url} target="_blank" rel="noopener noreferrer">
                 <span>{link.label}<small>Open in Frame.io</small></span><FiExternalLink aria-hidden />
@@ -913,6 +943,7 @@ export function ClientPortal({
                   setRejectTask(task);
                 }}
                 canGenerateFolders={canGenerateFolders}
+                shareFinalLinks={shareFinalLinks}
                 onGenerateFolder={handleGenerateFolder}
               />
             ) : null}
@@ -924,6 +955,7 @@ export function ClientPortal({
                 showApprovedStatus
                 showPipeline
                 canGenerateFolders={canGenerateFolders}
+                shareFinalLinks={shareFinalLinks}
                 actionLoadingGid={actionLoadingGid}
                 onGenerateFolder={handleGenerateFolder}
               />
@@ -937,6 +969,7 @@ export function ClientPortal({
           emptyMessage="No active projects right now."
           showPipeline
           canGenerateFolders={canGenerateFolders}
+          shareFinalLinks={shareFinalLinks}
           actionLoadingGid={actionLoadingGid}
           onGenerateFolder={handleGenerateFolder}
         />
@@ -945,6 +978,7 @@ export function ClientPortal({
           <ArchiveSection
             tasks={pastProjects}
             canGenerateFolders={canGenerateFolders}
+            shareFinalLinks={shareFinalLinks}
             actionLoadingGid={actionLoadingGid}
             onGenerateFolder={handleGenerateFolder}
           />

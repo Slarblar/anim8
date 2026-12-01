@@ -22,6 +22,7 @@ type CreateClientBody = {
   driveFolderUrl?: string;
   engagement?: string;
   frameReviewLinks?: unknown;
+  shareFinalLinks?: boolean;
 };
 
 export async function POST(req: NextRequest) {
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
 
     const record = await createClientLink({
       frameReviewLinks,
+      shareFinalLinks: body.shareFinalLinks === true,
       displayName,
       contactEmail,
       slug: body.slug?.trim() || undefined,

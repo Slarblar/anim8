@@ -3,6 +3,7 @@ import { ClientPortal } from '@/components/clients/ClientPortal';
 import { getClientPortalTasks } from '@/lib/asana';
 import { requireAdminSession } from '@/lib/auth-guards';
 import { getBriefFolders } from '@/lib/client-drive-folders';
+import { portalTasksForViewer } from '@/lib/client-final-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,8 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
   let activeProjects: Awaited<ReturnType<typeof getClientPortalTasks>>['active'] = [];
   let pastProjects: Awaited<ReturnType<typeof getClientPortalTasks>>['past'] = [];
   let tasksError: string | null = null;
+  const shareFinalLinks = client.shareFinalLinks === true;
+  const admin = await requireAdminSession();
 
   try {
     const tasks = await getClientPortalTasks(
@@ -26,10 +29,14 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
       client.intakeProjectGid,
       { engagement: client.engagement, names: [client.displayName, client.slug] }
     );
-    pendingProjects = tasks.pending;
-    approvedProjects = tasks.approved;
-    activeProjects = tasks.active;
-    pastProjects = tasks.past;
+    const visible = portalTasksForViewer(tasks, {
+      shareFinalLinks,
+      studio: Boolean(admin),
+    });
+    pendingProjects = visible.pending;
+    approvedProjects = visible.approved;
+    activeProjects = visible.active;
+    pastProjects = visible.past;
   } catch (err) {
     console.error('Failed to load client tasks', err);
     tasksError =
@@ -37,7 +44,6 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
   }
 
   // Internal Drive links and folder generation: studio admins previewing the portal.
-  const admin = await requireAdminSession();
   let studioDriveFolders: Record<string, string> | undefined;
   if (admin) {
     const gids = [...pendingProjects, ...approvedProjects, ...activeProjects, ...pastProjects].map((t) => t.gid);
@@ -53,6 +59,7 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
       displayName={client.displayName}
       driveFolderUrl={client.driveFolderUrl}
       frameReviewLinks={client.frameReviewLinks}
+      shareFinalLinks={shareFinalLinks}
       studioDriveFolders={studioDriveFolders}
       canGenerateFolders={Boolean(admin)}
       pendingProjects={pendingProjects}

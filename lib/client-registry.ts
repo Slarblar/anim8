@@ -44,6 +44,11 @@ export type ClientRecord = {
    */
   driveFolderUrl?: string;
   frameReviewLinks?: FrameReviewLink[];
+  /**
+   * When true, Your projects shows each task's Asana "Link Final".
+   * For partners the studio works with closely. Missing means off.
+   */
+  shareFinalLinks?: boolean;
   /** Missing = folders are not created automatically for this client. */
   driveFiling?: DriveFilingSettings;
   /**
@@ -167,6 +172,7 @@ export async function createClientLink(input: {
   intakeSectionGid?: string;
   driveFolderUrl?: string;
   frameReviewLinks?: FrameReviewLink[];
+  shareFinalLinks?: boolean;
   engagement?: string;
 }): Promise<ClientRecord> {
   const slug = input.slug ?? `${slugify(input.displayName)}${nanoid()}`;
@@ -189,6 +195,7 @@ export async function createClientLink(input: {
     intakeSectionGid: input.intakeSectionGid ?? DEFAULT_INTAKE_SECTION_GID,
     frameReviewLinks: normalizeFrameReviewLinks(input.frameReviewLinks ?? []),
     ...(driveFolderUrl ? { driveFolderUrl } : {}),
+    ...(input.shareFinalLinks ? { shareFinalLinks: true } : {}),
     engagement,
     active: true,
     createdAt: new Date().toISOString(),
@@ -263,6 +270,12 @@ async function editClient(slug: string, change: (record: ClientRecord) => Client
     if (written === 1) return next;
   }
   throw new Error('Client settings changed. Refresh and try again.');
+}
+
+/** Turn Asana final links on or off for this client's project cards. */
+export async function updateShareFinalLinks(slug: string, enabled: boolean): Promise<ClientRecord> {
+  if (typeof enabled !== 'boolean') throw new Error('Choose whether to share final links.');
+  return editClient(slug, (record) => ({ ...record, shareFinalLinks: enabled }));
 }
 
 export async function updateFrameReviewLinks(slug: string, links: unknown, previous: unknown) {

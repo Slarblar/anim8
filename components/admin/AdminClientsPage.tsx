@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { FrameReviewLink } from '@/lib/frame-review-links';
+import { clientFinalLinkUrl } from '@/lib/client-final-links';
 import { FrameReviewLinksEditor } from './FrameReviewLinksEditor';
 import { DriveFilingEditor } from './DriveFilingEditor';
 import { useCallback, useEffect, useState } from 'react';
@@ -22,6 +23,7 @@ import {
   adminBody,
   adminBtnDanger,
   adminBtnGhost,
+  adminCheckbox,
   adminBtnPrimary,
   adminBtnSecondary,
   adminCard,
@@ -155,6 +157,7 @@ function ProjectRow({ row }: { row: AdminProjectRow }) {
   const [expanded, setExpanded] = useState(false);
   const overdue = isOverdue(row);
   const dueSoon = isDueSoon(row);
+  const finalLink = clientFinalLinkUrl(row.finalLink);
 
   return (
     <li className={`admin-collapse-card rounded-lg border border-white/10 bg-black/20 px-3 py-2.5 ${expanded ? 'admin-collapse-card--expanded' : ''}`}>
@@ -211,6 +214,16 @@ function ProjectRow({ row }: { row: AdminProjectRow }) {
             <p className="text-xs text-text-muted">
               {row.progress.completedSubtasks}/{row.progress.totalSubtasks} steps complete
             </p>
+          ) : null}
+          {finalLink ? (
+            <a
+              href={finalLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex text-xs font-semibold text-brand-cyan hover:underline"
+            >
+              Final link ↗
+            </a>
           ) : null}
         </div>
       </div>
@@ -371,6 +384,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
   const [engagement, setEngagement] = useState<ClientEngagementId>('new');
   const [driveFolderUrl, setDriveFolderUrl] = useState('');
   const [frameLinks, setFrameLinks] = useState<FrameReviewLink[]>([]);
+  const [shareFinalLinks, setShareFinalLinks] = useState(false);
   const [options, setOptions] = useState<AsanaOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [fieldOptionGid, setFieldOptionGid] = useState('');
@@ -403,6 +417,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
     setEngagement('new');
     setDriveFolderUrl('');
     setFrameLinks([]);
+    setShareFinalLinks(false);
     setFieldOptionGid('');
     setNewOptionName('');
     setError(null);
@@ -425,6 +440,7 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
             engagement,
             driveFolderUrl: driveFolderUrl || undefined,
             frameReviewLinks: frameLinks,
+            shareFinalLinks,
             fieldOptionGid: fieldOptionGid || undefined,
             fieldOptionName: fieldOptionGid ? undefined : newOptionName,
           }),
@@ -588,6 +604,22 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
           </div>
 
           {open && <FrameReviewLinksEditor links={frameLinks} onChange={setFrameLinks} disabled={submitting} />}
+          {open ? (
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                className={`${adminCheckbox} mt-0.5`}
+                checked={shareFinalLinks}
+                onChange={(event) => setShareFinalLinks(event.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-semibold text-white">Share final links</span>
+                <span className={`${adminBody} mt-1 block text-xs`}>
+                  Show each project&apos;s Asana final link under Your projects. For partners you work with closely.
+                </span>
+              </span>
+            </label>
+          ) : null}
           {error ? <p className={adminAlertError}>{error}</p> : null}
 
           <button type="submit" className={adminBtnPrimary} disabled={submitting}>
@@ -613,6 +645,7 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [engagement, setEngagement] = useState<ClientEngagementId>(client.engagement ?? 'new');
+  const [shareFinalLinks, setShareFinalLinks] = useState(client.shareFinalLinks === true);
 
   useEffect(() => {
     setDriveFolderUrl(client.driveFolderUrl ?? '');
@@ -621,6 +654,10 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
   useEffect(() => {
     setEngagement(client.engagement ?? 'new');
   }, [client.engagement]);
+
+  useEffect(() => {
+    setShareFinalLinks(client.shareFinalLinks === true);
+  }, [client.shareFinalLinks]);
 
   const runAction = useCallback(
     async (body: Record<string, unknown>) => {
@@ -745,6 +782,29 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
           ))}
         </select>
       </div>
+
+      <label className="flex cursor-pointer items-start gap-3 border-t border-white/10 pt-3">
+        <input
+          type="checkbox"
+          className={`${adminCheckbox} mt-0.5`}
+          checked={shareFinalLinks}
+          disabled={loading}
+          onChange={(event) => {
+            const next = event.target.checked;
+            const previous = shareFinalLinks;
+            setShareFinalLinks(next);
+            void runAction({ action: 'setShareFinalLinks', shareFinalLinks: next }).then((ok) => {
+              if (!ok) setShareFinalLinks(previous);
+            });
+          }}
+        />
+        <span>
+          <span className="block text-sm font-semibold text-white">Share final links</span>
+          <span className={`${adminBody} mt-1 block text-xs`}>
+            Show each project&apos;s Asana final link under Your projects. Turn this on for partners you work with closely.
+          </span>
+        </span>
+      </label>
 
       <AdminClientProjects slug={client.slug} />
 

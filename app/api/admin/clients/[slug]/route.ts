@@ -10,6 +10,7 @@ import {
   updateClientDriveFolder,
   updateFrameReviewLinks,
   updateClientEngagement,
+  updateShareFinalLinks,
 } from '@/lib/client-registry';
 
 type PatchBody = {
@@ -20,9 +21,11 @@ type PatchBody = {
     | 'setDriveFolder'
     | 'setDriveFiling'
     | 'setEngagement'
-    | 'setFrameReviewLinks';
+    | 'setFrameReviewLinks'
+    | 'setShareFinalLinks';
   links?: unknown;
   previous?: unknown;
+  shareFinalLinks?: boolean;
   newSlug?: string;
   driveFolderUrl?: string;
   driveFiling?: unknown;
@@ -53,6 +56,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { slug: stri
       await renameClientLink(params.slug, newSlug);
     } else if (body.action === 'setFrameReviewLinks') {
       await updateFrameReviewLinks(params.slug, body.links, body.previous);
+    } else if (body.action === 'setShareFinalLinks') {
+      if (typeof body.shareFinalLinks !== 'boolean') {
+        return NextResponse.json({ error: 'Choose whether to share final links.' }, { status: 400 });
+      }
+      await updateShareFinalLinks(params.slug, body.shareFinalLinks);
     } else if (body.action === 'setDriveFolder') {
       await updateClientDriveFolder(params.slug, body.driveFolderUrl ?? '');
     } else if (body.action === 'setDriveFiling') {

@@ -35,6 +35,28 @@ it('publishes, edits and removes named links only on the selected client, includ
   expect((await change([],[renamed])).status).toBe(200);
   expect((await getClientBySlug('a'))?.frameReviewLinks).toEqual([]);
 });
+it('turns final-link sharing on and off for one client', async () => {
+  const enable = new NextRequest('https://example.org/api/admin/clients/a', {
+    method: 'PATCH',
+    body: JSON.stringify({ action: 'setShareFinalLinks', shareFinalLinks: true }),
+  });
+  expect((await PATCH(enable, { params: { slug: 'a' } })).status).toBe(200);
+  expect((await getClientBySlug('a'))?.shareFinalLinks).toBe(true);
+  expect((await getClientBySlug('b'))?.shareFinalLinks).toBeUndefined();
+
+  const disable = new NextRequest('https://example.org/api/admin/clients/a', {
+    method: 'PATCH',
+    body: JSON.stringify({ action: 'setShareFinalLinks', shareFinalLinks: false }),
+  });
+  expect((await PATCH(disable, { params: { slug: 'a' } })).status).toBe(200);
+  expect((await getClientBySlug('a'))?.shareFinalLinks).toBe(false);
+
+  const missing = new NextRequest('https://example.org/api/admin/clients/a', {
+    method: 'PATCH',
+    body: JSON.stringify({ action: 'setShareFinalLinks' }),
+  });
+  expect((await PATCH(missing, { params: { slug: 'a' } })).status).toBe(400);
+});
 it('requires an admin session and rejects invalid link destinations',async()=>{
   state.admin=false;
   expect((await change([link],[])).status).toBe(401);

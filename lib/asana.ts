@@ -179,10 +179,43 @@ function readEnumCustomFieldLabel(
   return cleaned || raw.trim();
 }
 
+function sectionLabel(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw.replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
+}
+
 function isPastLabel(raw: string | null | undefined): boolean {
-  if (!raw) return false;
-  const cleaned = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
-  return /^(complete[d]?|done|archiv(e|ed))\b/.test(cleaned);
+  return /^(complete[d]?|done|archiv(e|ed))\b/.test(sectionLabel(raw));
+}
+
+/**
+ * Board columns used for studio housekeeping, not client project oversight.
+ * New Submissions still shows when an estimate is ready for the client to
+ * approve or reject; otherwise it is treated as an internal intake queue.
+ */
+export function isInternalOrgSection(name: string | null | undefined): boolean {
+  return /^(templates?|new submissions?|weekly sops?)$/.test(sectionLabel(name));
+}
+
+/** True when a task belongs only to studio housekeeping columns. */
+export function isHiddenFromClientPortal(task: {
+  memberships?: Array<{ section?: { name?: string | null } | null }>;
+  custom_fields?: AsanaCustomFieldRaw[];
+}): boolean {
+  const labels = (task.memberships ?? [])
+    .map((membership) => sectionLabel(membership.section?.name))
+    .filter(Boolean);
+  if (labels.some((label) => /^(templates?|weekly sops?)$/.test(label))) return true;
+  if (!labels.some((label) => /^new submissions?$/.test(label))) return false;
+  if (taskNeedsClientApproval(task as AsanaTaskRaw)) return false;
+  // Still show if the task has also been moved onto a working column.
+  return !labels.some((label) =>
+    /^(in progress|review|processing|blocked\/waiting|approved projects)$/.test(label)
+  );
+}
+
+function isHiddenInternalTask(task: AsanaTaskRaw): boolean {
+  return isHiddenFromClientPortal(task);
 }
 
 /** Complete checkbox, or a Complete / Archived / Done pipeline column or status. */
@@ -487,22 +520,32 @@ export async function getClientPortalTasks(
   }
 
   for (const task of productionRaw) {
+    if (isHiddenInternalTask(task)) continue;
     if (isPastTask(task)) addPast(task, 'Production');
     else activeRaw.set(task.gid, { ...task, pipeline: 'Production' });
   }
   for (const task of designRaw) {
+    if (isHiddenInternalTask(task)) continue;
     if (isPastTask(task)) addPast(task, 'Design');
     else if (!activeRaw.has(task.gid)) {
       activeRaw.set(task.gid, { ...task, pipeline: 'Design' });
     }
   }
 
-  for (const task of productionDoneRaw) addPast(task, 'Production');
-  for (const task of designDoneRaw) addPast(task, 'Design');
-  for (const task of intakeDoneRaw) addPast(task, null);
+  for (const task of productionDoneRaw) {
+    if (!isHiddenInternalTask(task)) addPast(task, 'Production');
+  }
+  for (const task of designDoneRaw) {
+    if (!isHiddenInternalTask(task)) addPast(task, 'Design');
+  }
+  for (const task of intakeDoneRaw) {
+    if (!isHiddenInternalTask(task)) addPast(task, null);
+  }
 
   const takenGids = new Set([...activeRaw.keys(), ...pastRaw.keys()]);
-  const intakeOnlyRaw = intakeRaw.filter((task) => !takenGids.has(task.gid));
+  const intakeOnlyRaw = intakeRaw.filter(
+    (task) => !takenGids.has(task.gid) && !isHiddenInternalTask(task)
+  );
 
   const pendingRaw = intakeOnlyRaw.filter(
     (task) =>

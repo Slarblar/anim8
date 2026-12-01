@@ -27,7 +27,8 @@ import {
   formatPortalDisplayName,
   portalLabel,
   portalProgressFill,
-  portalStatusBadge,
+  portalStatusBadgeClass,
+  portalStatusLabel,
   portalTaskCard,
 } from './portal-ui';
 
@@ -253,25 +254,28 @@ function defaultExpandedTaskGids(tasks: PortalTask[]): Set<string> {
   );
 }
 
+function TaskStatus({ task }: { task: PortalTask }) {
+  const label = portalStatusLabel('status' in task ? task.status : null);
+  if (!label) return null;
+  return (
+    <span className={portalStatusBadgeClass(label)}>
+      <span className="sr-only">Status: </span>
+      {label}
+    </span>
+  );
+}
+
 function TaskBadges({
   task,
-  showApprovedStatus,
   showPipeline,
   pastSection,
 }: {
   task: PortalTask;
-  showApprovedStatus?: boolean;
   showPipeline?: boolean;
   pastSection?: boolean;
 }) {
   return (
     <>
-      {showApprovedStatus && 'status' in task && task.status ? (
-        <span className={portalStatusBadge}>{task.status}</span>
-      ) : null}
-      {(showPipeline || pastSection) && 'status' in task && task.status ? (
-        <span className={portalStatusBadge}>{task.status}</span>
-      ) : null}
       {(showPipeline || pastSection) && 'pipeline' in task && task.pipeline ? (
         <span className={pipelineBadgeClass(task.pipeline)}>{task.pipeline}</span>
       ) : null}
@@ -314,6 +318,7 @@ function CollapsibleTaskCard({
   // due date + progress are the most important info and should stay visible
   // even while collapsed.
   const isActiveVariant = !pendingSection && !approvedSection && !pastSection;
+  const showStatus = !!(showApprovedStatus || showPipeline || pastSection);
   const pastCompletedAt =
     pastSection && 'completedAt' in task ? task.completedAt : null;
 
@@ -342,11 +347,15 @@ function CollapsibleTaskCard({
             )}
           </p>
         </div>
+        {showStatus ? (
+          <div className="pt-2">
+            <TaskStatus task={task} />
+          </div>
+        ) : null}
         <div className={`portal-task-badges ${!expanded ? 'portal-task-badges--hidden' : ''}`}>
           <div className="flex flex-wrap items-center gap-2 pt-2">
             <TaskBadges
               task={task}
-              showApprovedStatus={showApprovedStatus}
               showPipeline={showPipeline}
               pastSection={pastSection}
             />

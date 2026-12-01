@@ -66,6 +66,32 @@ export function pipelineBadgeClass(pipeline: 'Production' | 'Design'): string {
 export const portalStatusBadge =
   'rounded-full border border-brand-lime/30 bg-brand-lime/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-lime font-mono';
 
+/** Asana status options that are internal routing steps, renamed for clients. */
+const CLIENT_STATUS_LABELS: Record<string, string> = {
+  'send to creative': 'Approved',
+  'send to animation / 3d': 'Approved',
+  'new submission': 'Submitted',
+  archive: 'Archived',
+};
+
+export function portalStatusLabel(raw: string | null | undefined): string | null {
+  const label = raw?.trim();
+  if (!label) return null;
+  return CLIENT_STATUS_LABELS[label.toLowerCase()] ?? label;
+}
+
+const STATUS_BADGE_BASE =
+  'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider font-mono';
+
+export function portalStatusBadgeClass(label: string): string {
+  const key = label.toLowerCase();
+  if (key === 'in progress') return `${STATUS_BADGE_BASE} border-brand-cyan/30 bg-brand-cyan/10 text-brand-cyan`;
+  if (key === 'in review') return `${STATUS_BADGE_BASE} border-yellow-300/30 bg-yellow-300/10 text-yellow-300`;
+  if (key === 'waiting on assets') return `${STATUS_BADGE_BASE} border-brand-pink/30 bg-brand-pink/10 text-brand-pink`;
+  if (key === 'completed' || key === 'approved') return `${STATUS_BADGE_BASE} border-brand-lime/30 bg-brand-lime/10 text-brand-lime`;
+  return `${STATUS_BADGE_BASE} border-white/15 bg-white/[0.03] text-[#8b95a8]`;
+}
+
 /** Animated lime→cyan fill for portal task progress bars. */
 export const portalProgressFill =
   'portal-progress-fill h-full rounded-full transition-[width] duration-500 ease-out';

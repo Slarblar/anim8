@@ -1,16 +1,29 @@
 .s-credits-carousel {
-  container-type: inline-size;
-  overflow: hidden;
+  display: flex;
   flex: 1;
   min-width: 0;
   --credits-row-height: 44px;
   --credits-visible: var(--credits-fit, 4);
   --credits-logo-max: 70px;
+  /* 0.90 slot pitch removes about 15% of the empty gap between wordmarks. */
+  --credits-gap-scale: 0.9;
+}
+.s-credits-viewport {
+  width: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.s-credits-carousel.is-clipped .s-credits-viewport {
+  /* Left edge matches the marked cutoff: one column in from the old four-across row. */
+  margin-left: 25%;
+  width: 75%;
 }
 .s-credits-track {
   display: flex;
   width: max-content;
-  animation: s-credits-marquee var(--credits-duration, 28s) linear infinite;
+  animation: s-credits-marquee var(--credits-duration, 56s) linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 .s-credits-carousel:hover .s-credits-track {
   animation-play-state: paused;
@@ -21,7 +34,7 @@
   flex: none;
   /* An explicit cycle width avoids intrinsic flex sizing shrinking the track.
      Both copies have identical geometry, so -50% is exactly one cycle. */
-  width: calc(100cqi / var(--credits-visible) * var(--credits-count));
+  width: calc(100cqi / var(--credits-visible) * var(--credits-gap-scale) * var(--credits-count));
 }
 .s-credits-slide {
   flex: 0 0 calc(100% / var(--credits-count));
@@ -70,8 +83,8 @@
   width: 100%;
 }
 @keyframes s-credits-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
 }
 @media (max-width: 760px) {
   .s-credits-carousel {
@@ -79,12 +92,21 @@
     --credits-row-height: 34px;
     --credits-logo-max: 60px;
   }
+  .s-credits-carousel.is-clipped .s-credits-viewport {
+    margin-left: 0;
+    width: 100%;
+  }
   .s-credits-slide a {
     font-size: 1.03rem;
   }
 }
 /* A stationary, wrapping row makes every original link reachable by keyboard
    and gives reduced-motion visitors access to the complete list. */
+.s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-viewport,
+.s-credits-carousel.is-static .s-credits-viewport {
+  margin-left: 0;
+  width: 100%;
+}
 .s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-track {
   animation: none;
   width: 100%;
@@ -100,6 +122,10 @@
   flex-basis: calc(100% / var(--credits-visible));
 }
 @media (prefers-reduced-motion: reduce) {
+  .s-credits-viewport {
+    margin-left: 0;
+    width: 100%;
+  }
   .s-credits-track {
     animation: none;
     width: 100%;

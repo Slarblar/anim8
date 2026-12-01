@@ -1,9 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
-import { Quantum } from 'ldrs/react';
-import 'ldrs/react/Quantum.css';
 import { FiUpload } from 'react-icons/fi';
 import {
   MAX_UPLOAD_BATCH,
@@ -97,7 +94,6 @@ export function ClientFolderUpload({
   sharedDrive?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const reduce = useReducedMotion();
   const [screen, setScreen] = useState<Screen | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [finished, setFinished] = useState<string[]>([]);
@@ -300,10 +296,6 @@ export function ClientFolderUpload({
       ) : null}
       {screen ? (
         <div className="room-upload-veil" role="status" aria-live="polite">
-          <div className="relative grid place-items-center">
-            <span className="brief-loader-glow" aria-hidden />
-            <Quantum size={84} speed={reduce || screen.error ? 0 : 1.35} color="#7cc142" />
-          </div>
           <p className="room-upload-kicker">{screen.error ? 'Upload stopped' : 'Uploading'}</p>
           <p className="room-upload-title">{screen.folderName}</p>
           {screen.error ? (

@@ -108,7 +108,7 @@ export function driveFromEnv(env: NodeJS.ProcessEnv = process.env): drive_v3.Dri
 export async function driveAccessToken(env: NodeJS.ProcessEnv = process.env): Promise<string> {
   const token = await driveAuthFromEnv(env).getAccessToken();
   if (!token.token) {
-    throw new Error("Missing GOOGLE_SA_KEY_B64 or GOOGLE_IMPERSONATE_USER environment variable");
+    throw new Error("Google did not return a Drive access token");
   }
   return token.token;
 }

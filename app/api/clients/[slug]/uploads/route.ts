@@ -42,11 +42,16 @@ function googleStatus(err: unknown): number | null {
 
 async function assertWritableTarget(parentId: string, sharedDrive: boolean): Promise<void> {
   const drive = driveFromEnv();
-  try {
-    if (sharedDrive) {
+  if (sharedDrive) {
+    try {
       await drive.drives.get({ driveId: parentId });
       return;
+    } catch (err) {
+      // Retainer links are often a folder inside the shared drive, not the drive itself.
+      if (googleStatus(err) !== 404) throw err;
     }
+  }
+  try {
     const file = await drive.files.get({
       fileId: parentId,
       fields: 'id,mimeType,trashed',

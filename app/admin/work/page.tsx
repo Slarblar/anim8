@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { AdminWorkBank } from '@/components/admin/AdminWorkBank';
 import { AdminCreditLogos } from '@/components/admin/AdminCreditLogos';
+import { AdminSelectedWork } from '@/components/admin/AdminSelectedWork';
 import { getCreditLogos } from '@/lib/credit-logos';
+import { readWorkBank } from '@/lib/work-bank-store';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminWorkPage({ searchParams }: { searchParams?: { tab?: string | string[] } }) {
   const credits = searchParams?.tab === 'credits';
+  const bank = credits ? await readWorkBank().catch(() => null) : null;
   const tabClass = (active: boolean) => `border-b-2 px-3 py-3 text-sm font-semibold transition ${active ? 'border-brand-cyan text-white' : 'border-transparent text-text-muted hover:text-white'}`;
   return (
     <div className="space-y-6">
@@ -14,7 +17,12 @@ export default async function AdminWorkPage({ searchParams }: { searchParams?: {
         <Link href="/admin/work" aria-current={!credits ? 'page' : undefined} className={tabClass(!credits)}>Portfolio &amp; globe</Link>
         <Link href="/admin/work?tab=credits" aria-current={credits ? 'page' : undefined} className={tabClass(credits)}>Homepage credits</Link>
       </nav>
-      {credits ? <AdminCreditLogos initialLogos={await getCreditLogos()} /> : <AdminWorkBank />}
+      {credits ? (
+        <>
+          <AdminCreditLogos initialLogos={await getCreditLogos()} />
+          {bank ? <AdminSelectedWork pieces={bank.pieces} initialIds={bank.selected} /> : <p className="text-sm text-text-muted">The work bank could not be loaded, so Selected work cannot be chosen right now.</p>}
+        </>
+      ) : <AdminWorkBank />}
     </div>
   );
 }

@@ -257,7 +257,7 @@ export function AdminWorkBank() {
       <div>
         <h1 className={adminSectionTitle}>Work bank</h1>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          This list is the portfolio. Add, edit, or delete a piece here and the globe follows. Show on the globe puts it in the 3D portfolio. The homepage Selected work row stays its own set of four projects.
+          This list is the portfolio. Add, edit, or delete a piece here and the globe follows. Show on the globe puts it in the 3D portfolio. Homepage Selected work is chosen under Homepage credits.
         </p>
       </div>
 
@@ -408,7 +408,7 @@ export function AdminWorkBank() {
             </fieldset>
             <fieldset className="grid gap-3 border-t border-white/10 pt-3">
               <legend className={adminLabel}>Website publishing</legend>
-              <p className="text-xs text-text-muted">Selected work stays as the four homepage features. Checking this puts the piece on the globe. A standalone project is its own case study and also joins the globe.</p>
+              <p className="text-xs text-text-muted">Checking this puts the piece on the globe. A standalone project is its own case study and also joins the globe. Homepage Selected work is chosen under Homepage credits.</p>
               <label className="flex items-center gap-2 text-sm text-white">
                 <input type="checkbox" className={adminCheckbox} checked={draft.placement.globe}
                   onChange={e => place({ globe: e.target.checked })} /> Show on the globe

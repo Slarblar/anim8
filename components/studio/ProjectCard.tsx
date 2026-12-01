@@ -30,7 +30,7 @@ export function ProjectCard({ project: p }: { project: Project }) {
   return (
     <article className={'s-project s-project-' + p.slug}>
       <a
-        href={'/work/' + p.slug}
+        href={p.slug ? '/work/' + p.slug : '/work'}
         aria-label={`${p.client} — ${p.title} View project`}
       >
         <div className="s-project-art">

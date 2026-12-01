@@ -169,6 +169,21 @@ export function gumletIdFromUrl(url: string): string | null {
   }
 }
 
+/** Homepage Selected work shows four pieces, in the order chosen on Homepage credits. */
+export const SELECTED_WORK_LIMIT = 4;
+
+export function normalizeSelectedIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const ids: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || item.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item)) continue;
+    if (ids.includes(item)) continue;
+    ids.push(item);
+    if (ids.length === SELECTED_WORK_LIMIT) break;
+  }
+  return ids;
+}
+
 export function pieceStill(piece: Pick<InspoPiece, 'imageUrl' | 'gumletUrl'>): string {
   if (piece.imageUrl) return piece.imageUrl;
   const id = gumletIdFromUrl(piece.gumletUrl);

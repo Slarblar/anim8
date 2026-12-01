@@ -1,6 +1,6 @@
 import { GLOBE_PORTFOLIO_ITEMS, type GlobePortfolioItem } from './globe-portfolio-items'
 import { projects as originals, type Project } from './studio-content'
-import { gumletIdFromUrl, pieceStill, workTagLabel, type WorkPiece, type WorkPlacement, type WorkTag } from './work-bank'
+import { gumletIdFromUrl, pieceStill, SELECTED_WORK_LIMIT, workTagLabel, type WorkPiece, type WorkPlacement, type WorkTag } from './work-bank'
 
 export type PublicPortfolio = { projects: Project[]; globe: GlobePortfolioItem[] }
 export const originalPortfolio: PublicPortfolio = { projects: originals, globe: GLOBE_PORTFOLIO_ITEMS }
@@ -124,6 +124,34 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[], dismis
     }
   }
   return { projects, globe: [...fromBank, ...seeded] }
+}
+
+/** Turns the Homepage credits selection into the four cards on the homepage. */
+export function selectedWorkProjects(records: WorkPiece[], ids: string[]): Project[] {
+  const byId = new Map(records.map((piece) => [piece.id, piece]));
+  const seen = new Set<string>();
+  return ids.flatMap((id) => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const piece = byId.get(id);
+    if (!piece || !pieceStill(piece)) return [];
+    const placement = piece.placement;
+    const own = placement?.portfolio === 'project';
+    const slug = own ? projectSlug(piece.id) : placement?.portfolio || '';
+    const discipline = piece.tags.map((tag) => workTagLabel(tag)).join(' · ');
+    return [{
+      fromBank: true,
+      slug,
+      title: piece.title,
+      client: piece.client || 'Anim-8',
+      category: placement?.category || 'Design',
+      discipline: discipline || 'Studio work',
+      role: piece.stat || placement?.description || discipline || 'Studio work',
+      introduction: placement?.description || '',
+      image: pieceStill(piece),
+      alt: piece.title,
+    } satisfies Project];
+  }).slice(0, SELECTED_WORK_LIMIT);
 }
 
 export function validPortfolioParent(target: string, records: WorkPiece[], editing?: string) {

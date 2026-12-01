@@ -5,6 +5,7 @@ import {
   reelId,
   studioOrigin,
 } from '@/lib/studio-content'
+import { getPublicPortfolio } from '@/lib/portfolio-server'
 import { getCreditLogos } from '@/lib/credit-logos'
 import { CreditCarousel } from '@/components/studio/CreditCarousel'
 import { Art, ProjectCard } from '@/components/studio/ProjectCard'
@@ -30,6 +31,8 @@ export const metadata = pageMeta(
 )
 export default async function Home() {
   const credits = await getCreditLogos()
+  const portfolio = await getPublicPortfolio()
+  const selected = portfolio.featured.length ? portfolio.featured : projects.slice(0, 4)
   return (
     <>
       <script
@@ -96,7 +99,7 @@ export default async function Home() {
             </a>
           </div>
           <div className="s-featured">
-            {projects.slice(0, 4).map((p) => (
+            {selected.map((p) => (
               <ProjectCard key={p.slug} project={p} />
             ))}
           </div>

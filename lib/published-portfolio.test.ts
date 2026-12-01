@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { assemblePortfolio, originalPortfolio, validPortfolioParent } from './published-portfolio'
-import { DEFAULT_PLACEMENT, parseWorkInput, type WorkPiece, type WorkPlacement } from './work-bank'
+import { assemblePortfolio, originalPortfolio, selectedWorkProjects, validPortfolioParent } from './published-portfolio'
+import { DEFAULT_PLACEMENT, normalizeSelectedIds, parseWorkInput, type WorkPiece, type WorkPlacement } from './work-bank'
 
 function piece(id: string, placement?: Partial<WorkPlacement>): WorkPiece {
   return { id, title: 'Work ' + id, client: 'Studio', year: '2026', tags: ['animation'],
@@ -48,6 +48,18 @@ describe('Work Bank publishing', () => {
     const removed = assemblePortfolio([], [], ['character-universe']).globe
     expect(removed.some(card => card.id === 'character-universe')).toBe(false)
     expect(removed).toHaveLength(originalPortfolio.globe.length - 1)
+  })
+  it('builds the homepage row from the work bank, in the saved order', () => {
+    const cards = selectedWorkProjects([
+      piece('later', { portfolio: 'sao-house', description: 'Later' }),
+      piece('first', { portfolio: 'project' }),
+      piece('blank'),
+    ], ['missing', 'first', 'later', 'first', 'extra', 'nope'])
+    expect(cards.map(card => card.slug)).toEqual(['piece-first', 'sao-house'])
+    expect(cards[0]).toMatchObject({ fromBank: true, title: 'Work first' })
+    expect(normalizeSelectedIds(['first', 'first', '../no', 'later', 'third', 'fourth', 'fifth'])).toEqual(['first', 'later', 'third', 'fourth'])
+    expect(normalizeSelectedIds('nope')).toEqual([])
+    expect(selectedWorkProjects([{ ...piece('blank'), imageUrl: '', gumletUrl: '' }], ['blank'])).toEqual([])
   })
   it('validates placement fields and supports requests from older editors', () => {
     expect(parseWorkInput(piece('old'))).not.toHaveProperty('placement')

@@ -5,6 +5,8 @@ import {
   reelId,
   studioOrigin,
 } from '@/lib/studio-content'
+import { getCreditLogos } from '@/lib/credit-logos'
+import { CreditCarousel } from '@/components/studio/CreditCarousel'
 import { Art, ProjectCard } from '@/components/studio/ProjectCard'
 import { FilmButton } from '@/components/studio/Interactive'
 import '../page.css'
@@ -19,12 +21,15 @@ import {
   pageMeta,
   Process,
 } from '@/components/studio/Shared'
+export const dynamic = 'force-dynamic'
+
 export const metadata = pageMeta(
   'Anim-8 — Independent creative studio',
   homeDescription,
   '/'
 )
-export default function Home() {
+export default async function Home() {
+  const credits = await getCreditLogos()
   return (
     <>
       <script
@@ -74,12 +79,7 @@ export default function Home() {
       <div className="s-credits">
         <div className="s-wrap">
           <small>Selected project credits</small>
-          <div>
-            <a href="/work/veefriends">VeeFriends</a>
-            <a href="/work/insomniac-rnbw">Insomniac × RNBW</a>
-            <a href="/work/sao-house">Sao House</a>
-            <a href="/work/slcscoop">SLCSCOOP</a>
-          </div>
+          <CreditCarousel logos={credits} />
         </div>
       </div>
       <section id="work">

@@ -255,15 +255,14 @@ body:has(.s-site)::before {
 .s-credits small {
   color: var(--muted);
 }
-.s-credits .s-wrap > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: clamp(1.4rem, 4.6vw, 6rem);
+.s-credits .s-wrap > .s-credits-carousel {
+  flex: 1;
+  min-width: 0;
 }
 .s-credits a {
   display: flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
   font-size: clamp(1.05rem, 1.5vw, 1.45rem);
   letter-spacing: -0.045em;
@@ -911,8 +910,8 @@ body:has(.s-site)::before {
   .s-header nav {
     gap: 1.2rem;
   }
-  .s-credits .s-wrap > div {
-    gap: 1.3rem;
+  .s-credits .s-wrap > .s-credits-carousel {
+    min-width: 0;
   }
   .s-project-caption {
     display: block;
@@ -982,10 +981,7 @@ body:has(.s-site)::before {
     display: block;
     padding-block: 1.05rem;
   }
-  .s-credits .s-wrap > div {
-    display: grid;
-    grid-template-columns: 1fr 1.15fr;
-    gap: 0 0.8rem;
+  .s-credits .s-wrap > .s-credits-carousel {
     margin-top: 0.35rem;
   }
   .s-credits a {

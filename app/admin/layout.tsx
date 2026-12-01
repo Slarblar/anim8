@@ -27,6 +27,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
               <Link href="/admin/work" className="transition hover:text-brand-cyan">
                 Work bank
               </Link>
+              <Link href="/admin/credits" className="transition hover:text-brand-cyan">
+                Credits
+              </Link>
               <Link href="/admin/kpi" className="transition hover:text-brand-cyan">
                 KPI board
               </Link>

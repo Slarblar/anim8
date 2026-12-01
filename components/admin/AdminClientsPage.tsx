@@ -567,8 +567,8 @@ function AddClientForm({ onCreated }: { onCreated: () => void }) {
               placeholder="https://drive.google.com/drive/folders/…"
             />
             <p className={`${adminBody} mt-1.5 text-xs`}>
-              Share the folder so anyone with the link can add files (Editor). Clients see this
-              on every new request for large uploads.
+              Clients use Upload files on their portal to add footage and other files here.
+              Share the folder so anyone with the link can add files (Editor).
             </p>
           </div>
 
@@ -964,7 +964,8 @@ function ClientRow({ client, onChanged }: { client: ClientRecord; onChanged: () 
             </button>
           </div>
           <p className={`${adminBody} text-xs`}>
-            Leave blank and save to remove. Share so anyone with the link can add files (Editor).
+            Leave blank and save to remove. Clients upload footage and other files here from their portal.
+            Share so anyone with the link can add files (Editor).
           </p>
         </div>
       ) : null}

@@ -15,7 +15,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ClientPortalShell } from './ClientPortalShell';
 import { ClientRejectModal } from './ClientRejectModal';
 import { PortalDismissibleAlert } from './PortalDismissibleAlert';
-import { FiMessageSquare, FiPlay, FiFolder, FiCalendar, FiExternalLink } from 'react-icons/fi';
+import { FiMessageSquare, FiUpload, FiFolder, FiCalendar, FiExternalLink } from 'react-icons/fi';
+import { ClientFolderUpload } from './ClientFolderUpload';
 import type { FrameReviewLink } from '@/lib/frame-review-links';
 import { clientFinalLinkUrl } from '@/lib/client-final-links';
 import {
@@ -873,17 +874,21 @@ export function ClientPortal({
             <div><h2>Project chat</h2><p>Tell the AI what you have in mind. Turn the conversation into a brief for the studio.</p></div>
             <span className="room-action-label">Open chat</span>
           </Link>
-          <section className="room-reviews" aria-labelledby="room-reviews-title">
-            <div className="room-review-heading"><FiPlay size={23} aria-hidden /><h2 id="room-reviews-title">Your Videos</h2></div>
+          <section className="room-reviews" aria-labelledby="room-uploads-title">
+            <div className="room-review-heading"><FiUpload size={23} aria-hidden /><h2 id="room-uploads-title">Upload files</h2></div>
+            {driveFolderUrl ? (
+              <ClientFolderUpload slug={slug} folderUrl={driveFolderUrl} />
+            ) : (
+              <p>The studio connects a folder here, then footage and other files can be added.</p>
+            )}
             {frameReviewLinks.length ? <ul>{frameReviewLinks.map(link => <li key={link.url}>
               <a href={link.url} target="_blank" rel="noopener noreferrer">
                 <span>{link.label}<small>Open in Frame.io</small></span><FiExternalLink aria-hidden />
               </a>
-            </li>)}</ul> : <p>Your review links will appear here when the studio shares a cut.</p>}
+            </li>)}</ul> : null}
           </section>
         </div>
         <nav className="room-utilities" aria-label="Client resources">
-          {driveFolderUrl && <a target="_blank" rel="noopener noreferrer" href={driveFolderUrl}><FiFolder aria-hidden />Open Drive folder</a>}
           <Link href={`/clients/${slug}/schedule`}><FiCalendar aria-hidden />Schedule a call</Link>
         </nav>
       <PortalDismissibleAlert

@@ -82,7 +82,7 @@ const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
  * Auth via service account + domain-wide delegation, acting as GOOGLE_IMPERSONATE_USER.
  * Env: GOOGLE_SA_KEY_B64 (base64 of the JSON key), GOOGLE_IMPERSONATE_USER.
  */
-export function driveFromEnv(env: NodeJS.ProcessEnv = process.env): drive_v3.Drive {
+function driveAuthFromEnv(env: NodeJS.ProcessEnv = process.env) {
   const b64 = env.GOOGLE_SA_KEY_B64;
   const subject = env.GOOGLE_IMPERSONATE_USER;
   if (!b64 || !subject) {
@@ -92,13 +92,25 @@ export function driveFromEnv(env: NodeJS.ProcessEnv = process.env): drive_v3.Dri
     client_email: string;
     private_key: string;
   };
-  const auth = new google.auth.JWT({
+  return new google.auth.JWT({
     email: key.client_email,
     key: key.private_key,
     scopes: ["https://www.googleapis.com/auth/drive"],
     subject,
   });
-  return google.drive({ version: "v3", auth });
+}
+
+export function driveFromEnv(env: NodeJS.ProcessEnv = process.env): drive_v3.Drive {
+  return google.drive({ version: "v3", auth: driveAuthFromEnv(env) });
+}
+
+/** Access token for a browser upload that lands directly in Drive. */
+export async function driveAccessToken(env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const token = await driveAuthFromEnv(env).getAccessToken();
+  if (!token.token) {
+    throw new Error("Missing GOOGLE_SA_KEY_B64 or GOOGLE_IMPERSONATE_USER environment variable");
+  }
+  return token.token;
 }
 
 export class GoogleDriveOps implements DriveOps {

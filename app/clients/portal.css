@@ -28,6 +28,18 @@
 .room-reviews li a { display:flex; align-items:center; justify-content:space-between; min-height:60px; padding:.55rem .15rem; font-size:1.04rem; font-weight:650; gap:1rem; overflow-wrap:anywhere; }
 .room-reviews li a:hover { color:#d6c3ff; }
 .room-reviews a small { display:block; font-size:.8rem; font-weight:400; color:var(--room-muted); margin-top:.12rem; }
+.room-upload { margin-top:.85rem; }
+.room-upload p { margin:0 0 .9rem; }
+.room-upload-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.85rem 1.1rem; }
+.room-upload-btn { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; padding:.65rem 1.05rem; border-radius:30px; background:#c5eda5; color:#182117; font-weight:650; font-size:.92rem; }
+.room-upload-btn:disabled { opacity:.55; }
+.room-upload-actions a { color:#d7dece; font-size:.92rem; text-decoration:underline; text-underline-offset:.18em; }
+.room-upload-list { margin:.85rem 0 0; padding:0; list-style:none; }
+.room-upload-list li { display:flex; justify-content:space-between; gap:1rem; padding:.35rem 0; font-size:.9rem; color:var(--room-muted); }
+.room-upload-list li span:first-child { min-width:0; overflow-wrap:anywhere; }
+.room-upload-list li span:last-child { flex:none; }
+.room-upload-list li[data-state=done] { color:#c5eda5; }
+.room-upload-list li[data-state=error] { color:#f0d8af; }
 .room-reviews a svg,.room-utilities svg { flex:none; }
 .room-utilities { display:flex; flex-wrap:wrap; gap:.35rem 1rem; padding:.6rem 0; }
 .room-utilities a { display:inline-flex; gap:.55rem; align-items:center; font-size:.95rem; min-height:44px; color:#dddeda; }

@@ -1,0 +1,44 @@
+import { expect, it } from 'vitest';
+import { assertUploadRequest, requestResumableSession, UploadRejected, uploadFileName } from './client-drive-upload';
+
+it('keeps a readable file name and drops path pieces', () => {
+  expect(uploadFileName('Interview A cam.mov')).toBe('Interview A cam.mov');
+  expect(uploadFileName('C:\\drops\\footage.mp4')).toBe('footage.mp4');
+  expect(uploadFileName('../secret')).toBe('secret');
+  expect(uploadFileName('   ')).toBeNull();
+  expect(uploadFileName('.')).toBeNull();
+});
+
+it('rejects empty files and files over 20 GB', () => {
+  expect(assertUploadRequest({ name: 'cut.mov', mimeType: 'video/quicktime', size: 12 }).mimeType).toBe('video/quicktime');
+  expect(assertUploadRequest({ name: 'notes', mimeType: '', size: 4 }).mimeType).toBe('application/octet-stream');
+  expect(() => assertUploadRequest({ name: 'empty.mov', mimeType: 'video/quicktime', size: 0 })).toThrow(UploadRejected);
+  expect(() => assertUploadRequest({ name: 'huge.mov', mimeType: 'video/quicktime', size: 20 * 1024 * 1024 * 1024 + 1 })).toThrow(
+    /20 GB/
+  );
+});
+
+it('returns the Drive upload URL for the connected folder', async () => {
+  const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const uploadUrl = await requestResumableSession(
+    {
+      name: 'footage.mp4',
+      mimeType: 'video/mp4',
+      size: 50,
+      folderId: 'folder123',
+      origin: 'https://anim8.studio',
+      token: 'token',
+    },
+    (async (url, init) => {
+      calls.push({ url: String(url), init });
+      return new Response(null, { status: 200, headers: { location: 'https://www.googleapis.com/upload/drive/v3/files?upload_id=abc' } });
+    }) as typeof fetch
+  );
+  expect(uploadUrl).toContain('upload_id=abc');
+  expect(calls[0]?.url).toContain('uploadType=resumable');
+  const body = JSON.parse(String(calls[0]?.init?.body));
+  expect(body).toEqual({ name: 'footage.mp4', parents: ['folder123'] });
+  const headers = calls[0]?.init?.headers as Record<string, string>;
+  expect(headers.Origin).toBe('https://anim8.studio');
+  expect(headers['X-Upload-Content-Type']).toBe('video/mp4');
+});

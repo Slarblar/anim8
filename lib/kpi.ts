@@ -11,6 +11,7 @@ import {
   type PersonMonthlyKPI,
   type RatingCount,
 } from './kpi-shared';
+import { KPI_PROJECT_GID } from './client-portal-asana-config';
 
 export type {
   PerformanceBand,
@@ -37,8 +38,6 @@ export { performanceBand, performanceBandLabel } from './kpi-shared';
  */
 
 // ---- Config -----------------------------------------------------------
-const KPI_PROJECT_GID = '1211974912397549'; // 🐸 Anim8 KPI
-
 // How often Asana actually gets hit, in seconds. Everyone who loads the
 // page in between gets the cached result instantly. 15 minutes keeps the
 // dashboard close to Asana without a full pull on every page view.

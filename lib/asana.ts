@@ -10,6 +10,7 @@ import {
   FIELD_PIPELINE_STATUS,
   FIELD_PRODUCTION_CLIENT,
   INTAKE_PROJECT_GID,
+  KPI_PROJECT_GID,
   INTAKE_SECTION_APPROVED,
   INTAKE_SECTION_BLOCKED,
   PRODUCTION_PIPELINE_GID,
@@ -455,7 +456,8 @@ function sortTasksByDueDate<T extends { due_on: string | null }>(tasks: T[]): T[
 /**
  * Planning (pending + approved) = intake before a pipeline.
  * Active = production or design pipeline (not complete/archived).
- * Archives (past) = completed tasks, or still-open tasks in a Complete / Archived / Done column.
+ * Archives (past) = completed tasks, still-open tasks in a Complete / Archived / Done column,
+ * and completed tasks from the Anim8 KPI project (scored work that may never have lived on a pipeline board).
  *
  * Subtask progress is only fetched for active pipeline tasks (shown in the UI).
  * Pending/approved/past use empty progress so large lists don't 429 Asana.
@@ -500,6 +502,7 @@ export async function getClientPortalTasks(
     intakeDoneRaw,
     productionDoneRaw,
     designDoneRaw,
+    kpiDoneRaw,
   ] = await Promise.all([
     searchProjectTasks(intakeProjectGid, filters),
     searchProjectTasks(PRODUCTION_PIPELINE_GID, productionFilters),
@@ -507,6 +510,7 @@ export async function getClientPortalTasks(
     searchProjectTasks(intakeProjectGid, filters, { completed: true }),
     searchProjectTasks(PRODUCTION_PIPELINE_GID, productionFilters, { completed: true }),
     searchProjectTasks(DESIGN_PIPELINE_GID, filters, { completed: true }),
+    searchProjectTasks(KPI_PROJECT_GID, filters, { completed: true }),
   ]);
 
   const pastRaw = new Map<string, AsanaTaskRaw & { pipeline: 'Production' | 'Design' | null }>();
@@ -539,6 +543,11 @@ export async function getClientPortalTasks(
     if (!isHiddenInternalTask(task)) addPast(task, 'Design');
   }
   for (const task of intakeDoneRaw) {
+    if (!isHiddenInternalTask(task)) addPast(task, null);
+  }
+  // After the pipeline boards, so a task that also lived there keeps its
+  // Production / Design label. KPI-only work archives with no pipeline.
+  for (const task of kpiDoneRaw) {
     if (!isHiddenInternalTask(task)) addPast(task, null);
   }
 

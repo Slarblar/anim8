@@ -29,7 +29,15 @@ function putFile(url: string, file: File, mimeType: string, onProgress: (ratio: 
   });
 }
 
-export function ClientFolderUpload({ slug, folderUrl }: { slug: string; folderUrl: string }) {
+export function ClientFolderUpload({
+  slug,
+  folderUrl,
+  sharedDrive = false,
+}: {
+  slug: string;
+  folderUrl: string;
+  sharedDrive?: boolean;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
@@ -86,14 +94,18 @@ export function ClientFolderUpload({ slug, folderUrl }: { slug: string; folderUr
         void start(Array.from(event.dataTransfer.files));
       }}
     >
-      <p>Add footage, images, or any other files. They go straight into your folder.</p>
+      <p>
+        {sharedDrive
+          ? 'Add footage, images, or any other files. They go straight into your shared drive.'
+          : 'Add footage, images, or any other files. They go straight into your folder.'}
+      </p>
       <div className="room-upload-actions">
         <button type="button" className="room-upload-btn" disabled={busy} onClick={() => inputRef.current?.click()}>
           <FiUpload aria-hidden />
           {busy ? 'Uploading…' : 'Upload files'}
         </button>
         <a href={folderUrl} target="_blank" rel="noopener noreferrer">
-          Open folder
+          {sharedDrive ? 'Open shared drive' : 'Open folder'}
         </a>
       </div>
       <input

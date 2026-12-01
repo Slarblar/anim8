@@ -172,12 +172,13 @@ export function validateSettings(s: ClientDriveSettings): string[] {
   const record = recordFromSettings(s)!;
   const problems: string[] = [];
   if (!record.driveId) problems.push(s.tier === "small" ? "Set DESIGN_DRIVE_ID or paste the ANIM-8_DESIGN drive link" : "Paste the client's Shared Drive link");
+  // A retainer shared drive alone is enough for portal uploads. Brief filing still
+  // requires a library or projects folder, checked when a brief is approved.
+  if (s.tier === "retainer") return problems;
   return [
     ...problems,
     ...validateRecord(record).map((p) =>
-      p.includes(" or ")
-        ? "Paste the 00_ASSET_LIBRARY or 01_PROJECTS_ACTIVE folder link (at least one)"
-        : p.replace(/^missing (\w+)_folder_id$/, "Missing $1 folder link").replace(/_/g, " "),
+      p.replace(/^missing (\w+)_folder_id$/, "Missing $1 folder link").replace(/_/g, " "),
     ),
   ];
 }

@@ -22,7 +22,11 @@ const LINK_FIELDS: Record<DriveTier, Array<{ key: LinkKey; label: string; hint?:
     { key: 'driveLink', label: 'ANIM-8_DESIGN drive (optional)', hint: 'Leave blank to use DESIGN_DRIVE_ID.' },
   ],
   retainer: [
-    { key: 'driveLink', label: 'Client Shared Drive' },
+    {
+      key: 'driveLink',
+      label: 'Client Shared Drive',
+      hint: 'Upload files on the portal land in this drive. A drive link is enough on its own.',
+    },
     {
       key: 'assetLibraryLink',
       label: '00_ASSET_LIBRARY folder (optional)',
@@ -31,7 +35,7 @@ const LINK_FIELDS: Record<DriveTier, Array<{ key: LinkKey; label: string; hint?:
     {
       key: 'projectsActiveLink',
       label: '01_PROJECTS_ACTIVE folder (optional)',
-      hint: 'Full animation projects. At least one of these two folders is required.',
+      hint: 'Full animation projects. Needed only when filing approved briefs.',
     },
   ],
 };
@@ -79,8 +83,8 @@ export function DriveFilingEditor({ slug, value, onSaved, onCancel }: Props) {
     <fieldset disabled={saving} className="min-w-0 space-y-3">
       <legend className={adminLabel}>Drive folders for approved briefs</legend>
       <p className={`${adminBody} text-xs`}>
-        When this client sends a brief from Project chat, a dated folder is created on the studio drive and
-        linked on the Asana task. Clients never see these links. Paste a folder URL or ID.
+        Upload files on the portal go into a retainer shared drive. Approved briefs still need a library
+        or projects folder before a dated project folder can be created. Paste a drive or folder URL or ID.
       </p>
       <div className="max-w-xs">
         <label className={adminLabel} htmlFor={`drive-tier-${slug}`}>

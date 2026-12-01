@@ -4,6 +4,7 @@ import { getClientPortalTasks } from '@/lib/asana';
 import { requireAdminSession } from '@/lib/auth-guards';
 import { getBriefFolders } from '@/lib/client-drive-folders';
 import { portalTasksForViewer } from '@/lib/client-final-links';
+import { clientUploadTarget } from '@/lib/client-upload-target';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
   let pastProjects: Awaited<ReturnType<typeof getClientPortalTasks>>['past'] = [];
   let tasksError: string | null = null;
   const shareFinalLinks = client.shareFinalLinks === true;
+  const uploadTarget = clientUploadTarget(client);
   const admin = await requireAdminSession();
 
   try {
@@ -57,7 +59,7 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
     <ClientPortal
       slug={client.slug}
       displayName={client.displayName}
-      driveFolderUrl={client.driveFolderUrl}
+      uploadTarget={uploadTarget ? { openUrl: uploadTarget.openUrl, sharedDrive: uploadTarget.sharedDrive } : null}
       frameReviewLinks={client.frameReviewLinks}
       shareFinalLinks={shareFinalLinks}
       studioDriveFolders={studioDriveFolders}

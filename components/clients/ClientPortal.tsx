@@ -43,7 +43,8 @@ type PortalTask =
 type ClientPortalProps = {
   slug: string;
   displayName: string;
-  driveFolderUrl?: string;
+  /** Where Upload files sends footage. Set when a shared drive or public folder is connected. */
+  uploadTarget?: { openUrl: string; sharedDrive: boolean } | null;
   frameReviewLinks?: FrameReviewLink[];
   /** Partner clients see each project's Asana "Link Final" on the card. */
   shareFinalLinks?: boolean;
@@ -728,7 +729,7 @@ function ArchiveSection({
 export function ClientPortal({
   slug,
   displayName,
-  driveFolderUrl,
+  uploadTarget = null,
   frameReviewLinks = [],
   shareFinalLinks = false,
   studioDriveFolders = NO_DRIVE_FOLDERS,
@@ -876,10 +877,10 @@ export function ClientPortal({
           </Link>
           <section className="room-reviews" aria-labelledby="room-uploads-title">
             <div className="room-review-heading"><FiUpload size={23} aria-hidden /><h2 id="room-uploads-title">Upload files</h2></div>
-            {driveFolderUrl ? (
-              <ClientFolderUpload slug={slug} folderUrl={driveFolderUrl} />
+            {uploadTarget ? (
+              <ClientFolderUpload slug={slug} folderUrl={uploadTarget.openUrl} sharedDrive={uploadTarget.sharedDrive} />
             ) : (
-              <p>The studio connects a folder here, then footage and other files can be added.</p>
+              <p>The studio connects a shared drive here, then footage and other files can be added.</p>
             )}
             {frameReviewLinks.length ? <ul>{frameReviewLinks.map(link => <li key={link.url}>
               <a href={link.url} target="_blank" rel="noopener noreferrer">

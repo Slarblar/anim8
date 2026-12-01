@@ -4,8 +4,8 @@ import {
   assertUploadRequest,
   requestResumableSession,
 } from '@/lib/client-drive-upload';
+import { clientUploadTarget } from '@/lib/client-upload-target';
 import { FOLDER_MIME, driveAccessToken, driveFromEnv } from '@/lib/drive/ops';
-import { parseDriveFolderId } from '@/lib/drive/registry';
 import { getClientBySlug, getClientPortalRedirect } from '@/lib/client-registry';
 
 const recentStarts = new Map<string, number[]>();
@@ -24,10 +24,22 @@ function allowStart(slug: string): boolean {
   return true;
 }
 
-async function assertWritableFolder(folderId: string): Promise<void> {
+function googleStatus(err: unknown): number | null {
+  const error = err as { code?: number; response?: { status?: number } };
+  if (typeof error.code === 'number') return error.code;
+  if (typeof error.response?.status === 'number') return error.response.status;
+  return null;
+}
+
+async function assertWritableTarget(parentId: string, sharedDrive: boolean): Promise<void> {
+  const drive = driveFromEnv();
   try {
-    const file = await driveFromEnv().files.get({
-      fileId: folderId,
+    if (sharedDrive) {
+      await drive.drives.get({ driveId: parentId });
+      return;
+    }
+    const file = await drive.files.get({
+      fileId: parentId,
       fields: 'id,mimeType,trashed',
       supportsAllDrives: true,
     });
@@ -36,10 +48,9 @@ async function assertWritableFolder(folderId: string): Promise<void> {
     }
   } catch (err) {
     if (err instanceof UploadRejected) throw err;
-    const error = err as { code?: number; response?: { status?: number } };
-    const status = typeof error.code === 'number' ? error.code : error.response?.status;
+    const status = googleStatus(err);
     if (status === 404 || status === 403) {
-      throw new UploadRejected('Ask the studio to share the connected folder so files can be added.');
+      throw new UploadRejected('Ask the studio to share the connected drive so files can be added.');
     }
     throw err;
   }
@@ -76,17 +87,17 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   }
 
-  const folderId = parseDriveFolderId(client.driveFolderUrl);
-  if (!folderId) {
-    return NextResponse.json({ error: 'A folder is not connected to this portal yet.' }, { status: 400 });
+  const target = clientUploadTarget(client);
+  if (!target) {
+    return NextResponse.json({ error: 'A shared drive is not connected to this portal yet.' }, { status: 400 });
   }
 
   try {
     const file = assertUploadRequest(body);
-    await assertWritableFolder(folderId);
+    await assertWritableTarget(target.parentId, target.sharedDrive);
     const uploadUrl = await requestResumableSession({
       ...file,
-      folderId,
+      folderId: target.parentId,
       origin: requestOrigin(req),
       token: await driveAccessToken(),
     });

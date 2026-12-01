@@ -297,9 +297,7 @@ test("admin settings → registry record, with validation", () => {
   assert.deepEqual(validateSettings({ slug: "y", displayName: "Y", tier: null }), []);
   const problems = validateSettings({ slug: "z", displayName: "Z", tier: "retainer", assetLibraryLink: "1AssetLib0000" });
   assert.deepEqual(problems, ["Paste the client's Shared Drive link"]);
-  assert.deepEqual(validateSettings({ slug: "z", displayName: "Z", tier: "retainer", driveLink: "0ASaoDrive0000" }), [
-    "Paste the 00_ASSET_LIBRARY or 01_PROJECTS_ACTIVE folder link (at least one)",
-  ]);
+  assert.deepEqual(validateSettings({ slug: "z", displayName: "Z", tier: "retainer", driveLink: "0ASaoDrive0000" }), []);
   assert.deepEqual(validateSettings({ slug: "z", displayName: "Z", tier: "retainer", driveLink: "0ASaoDrive0000", projectsActiveLink: "1Projects00000" }), []);
 });
 

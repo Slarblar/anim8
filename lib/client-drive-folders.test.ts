@@ -105,13 +105,19 @@ describe('admin Drive filing settings', () => {
     const res = await patch({ driveTier: 'retainer' });
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.problems).toEqual([
-      "Paste the client's Shared Drive link",
-      'Paste the 00_ASSET_LIBRARY or 01_PROJECTS_ACTIVE folder link (at least one)',
-    ]);
+    expect(body.problems).toEqual(["Paste the client's Shared Drive link"]);
     expect((await getClientBySlug('acme'))?.driveFiling).toBeUndefined();
 
     expect((await patch({ driveTier: 'small', designFilesLink: 'not a link', clientAssetsLink: ID })).status).toBe(400);
+  });
+
+  it('saves a retainer shared drive with no project folders, like Jason Cheny', async () => {
+    const res = await patch({ driveTier: 'retainer', driveLink: '0AB-EM8BNnHFUUk9PVA' });
+    expect(res.status).toBe(200);
+    expect((await getClientBySlug('acme'))?.driveFiling).toEqual({
+      driveTier: 'retainer',
+      driveLink: '0AB-EM8BNnHFUUk9PVA',
+    });
   });
 
   it('saves a retainer with only an asset library, like Sao House', async () => {

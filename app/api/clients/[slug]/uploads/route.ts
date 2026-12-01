@@ -2,15 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   UploadRejected,
   assertUploadRequest,
+  datedFolderName,
+  normalizeUploadDirectory,
   requestResumableSession,
+  uniqueDatedFolderName,
+  uploadFolderLabel,
 } from '@/lib/client-drive-upload';
 import { clientUploadTarget } from '@/lib/client-upload-target';
-import { FOLDER_MIME, driveAccessToken, driveFromEnv } from '@/lib/drive/ops';
 import { getClientBySlug, getClientPortalRedirect } from '@/lib/client-registry';
+import { FOLDER_MIME, driveAccessToken, driveFromEnv, q } from '@/lib/drive/ops';
+import { getKv } from '@/lib/kv';
 
 const recentStarts = new Map<string, number[]>();
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_STARTS = 40;
+const MAX_STARTS = 800;
+const BATCH_SECONDS = 6 * 60 * 60;
+const UPLOAD_TIME_ZONE = process.env.FOLDER_DATE_TIMEZONE || 'America/Denver';
+
+type StoredBatch = { folders: Record<string, string> };
 
 function allowStart(slug: string): boolean {
   const now = Date.now();
@@ -56,6 +65,31 @@ async function assertWritableTarget(parentId: string, sharedDrive: boolean): Pro
   }
 }
 
+function batchKey(slug: string, batchId: string): string {
+  return `client-upload-batch:${slug}:${batchId}`;
+}
+
+async function childFolderNames(parentId: string): Promise<string[]> {
+  const listed = await driveFromEnv().files.list({
+    q: `'${q(parentId)}' in parents and mimeType = '${FOLDER_MIME}' and trashed = false`,
+    fields: 'files(name)',
+    pageSize: 1000,
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+  });
+  return (listed.data.files ?? []).map((file) => file.name ?? '').filter(Boolean);
+}
+
+async function createChildFolder(parentId: string, name: string): Promise<string> {
+  const created = await driveFromEnv().files.create({
+    requestBody: { name, mimeType: FOLDER_MIME, parents: [parentId] },
+    fields: 'id',
+    supportsAllDrives: true,
+  });
+  if (!created.data.id) throw new Error('Could not create the upload folder.');
+  return created.data.id;
+}
+
 function requestOrigin(req: NextRequest): string {
   const header = req.headers.get('origin');
   if (!header) return new URL(req.url).origin;
@@ -80,7 +114,16 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     return NextResponse.json({ error: 'Too many uploads just now. Wait a few minutes and try again.' }, { status: 429 });
   }
 
-  let body: { name?: unknown; mimeType?: unknown; size?: unknown };
+  let body: {
+    action?: unknown;
+    folderName?: unknown;
+    directories?: unknown;
+    name?: unknown;
+    mimeType?: unknown;
+    size?: unknown;
+    batchId?: unknown;
+    directory?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -93,11 +136,46 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   }
 
   try {
+    if (body.action === 'prepare') {
+      await assertWritableTarget(target.parentId, target.sharedDrive);
+      const label = uploadFolderLabel(typeof body.folderName === 'string' ? body.folderName : '') ?? 'Footage';
+      const directories = Array.isArray(body.directories) ? body.directories : [];
+      const normalized = directories.map((entry) => (typeof entry === 'string' ? normalizeUploadDirectory(entry) : null));
+      if (normalized.some((entry) => entry == null) || normalized.length > 200) {
+        throw new UploadRejected('That folder has a path we cannot use.');
+      }
+      const rootName = uniqueDatedFolderName(
+        datedFolderName(label, new Date(), UPLOAD_TIME_ZONE),
+        await childFolderNames(target.parentId)
+      );
+      const folders: Record<string, string> = { '': await createChildFolder(target.parentId, rootName) };
+      const dirs = [...new Set(normalized.filter((entry): entry is string => Boolean(entry)))].sort(
+        (a, b) => a.split('/').length - b.split('/').length
+      );
+      for (const dir of dirs) {
+        let parent = folders['']!;
+        let built = '';
+        for (const part of dir.split('/')) {
+          built = built ? `${built}/${part}` : part;
+          if (!folders[built]) folders[built] = await createChildFolder(parent, part);
+          parent = folders[built]!;
+        }
+      }
+      const batchId = crypto.randomUUID();
+      await getKv().set(batchKey(client.slug, batchId), { folders } satisfies StoredBatch, { ex: BATCH_SECONDS });
+      return NextResponse.json({ batchId, folderName: rootName });
+    }
+
+    const batchId = typeof body.batchId === 'string' ? body.batchId : '';
+    const directory = typeof body.directory === 'string' ? normalizeUploadDirectory(body.directory) : '';
+    if (!batchId || directory == null) throw new UploadRejected('Choose a folder to upload.');
+    const stored = await getKv().get<StoredBatch>(batchKey(client.slug, batchId));
+    const parentId = stored?.folders[directory];
+    if (!parentId) throw new UploadRejected('That upload expired. Choose the folder again.');
     const file = assertUploadRequest(body);
-    await assertWritableTarget(target.parentId, target.sharedDrive);
     const uploadUrl = await requestResumableSession({
       ...file,
-      folderId: target.parentId,
+      folderId: parentId,
       origin: requestOrigin(req),
       token: await driveAccessToken(),
     });

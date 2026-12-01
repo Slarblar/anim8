@@ -1,5 +1,15 @@
 import { expect, it } from 'vitest';
-import { assertUploadRequest, requestResumableSession, UploadRejected, uploadFileName } from './client-drive-upload';
+import {
+  assertUploadRequest,
+  datedFolderName,
+  formatUploadDuration,
+  planFolderUploads,
+  requestResumableSession,
+  uniqueDatedFolderName,
+  UploadRejected,
+  uploadFileName,
+  uploadTimeLeft,
+} from './client-drive-upload';
 
 it('keeps a readable file name and drops path pieces', () => {
   expect(uploadFileName('Interview A cam.mov')).toBe('Interview A cam.mov');
@@ -16,6 +26,35 @@ it('rejects empty files and files over 20 GB', () => {
   expect(() => assertUploadRequest({ name: 'huge.mov', mimeType: 'video/quicktime', size: 20 * 1024 * 1024 * 1024 + 1 })).toThrow(
     /20 GB/
   );
+});
+
+it('plans a folder tree and dates the uploaded folder', () => {
+  const plans = planFolderUploads([
+    'Shoot/a.mov',
+    'Shoot/b-roll/cam.mp4',
+    'Shoot/.DS_Store',
+    'notes.txt',
+  ]);
+  expect(plans).toEqual([
+    {
+      root: 'Shoot',
+      directories: ['b-roll'],
+      files: [
+        { relativePath: 'Shoot/a.mov', name: 'a.mov', directory: '' },
+        { relativePath: 'Shoot/b-roll/cam.mp4', name: 'cam.mp4', directory: 'b-roll' },
+      ],
+    },
+    {
+      root: 'Footage',
+      directories: [],
+      files: [{ relativePath: 'notes.txt', name: 'notes.txt', directory: '' }],
+    },
+  ]);
+  const stamp = datedFolderName('Shoot', new Date('2026-12-01T18:00:00Z'), 'America/Denver');
+  expect(stamp).toBe('Shoot 2026-12-01');
+  expect(uniqueDatedFolderName(stamp, ['Shoot 2026-12-01'])).toBe('Shoot 2026-12-01 2');
+  expect(formatUploadDuration(75_000)).toBe('1m 15s');
+  expect(uploadTimeLeft(10_000, 25, 100)).toBe('30s');
 });
 
 it('returns the Drive upload URL for the connected folder', async () => {

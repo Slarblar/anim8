@@ -19,7 +19,7 @@
 .room-actions h2 { font-weight:650; font-size:clamp(1.55rem,3.5vw,2.1rem); }
 .room-start p,.room-reviews p { margin:.55rem 0 0; max-width:37ch; line-height:1.5; font-size:1rem; }
 .room-action-label { align-self:flex-start; background:#1e2a1c; color:white; font-weight:650; font-size:.92rem; padding:.72rem 1.15rem; border-radius:30px; margin-top:auto; }
-.room-reviews { background:#222426; border:1px solid var(--room-line); }
+.room-reviews { position:relative; background:#222426; border:1px solid var(--room-line); }
 .room-reviews p { color:var(--room-muted); }
 .room-review-heading { display:flex; align-items:center; gap:.8rem; }
 .room-review-heading>svg { color:#cec0ee; flex:none; }
@@ -40,6 +40,11 @@
 .room-upload-list li span:last-child { flex:none; }
 .room-upload-list li[data-state=done] { color:#c5eda5; }
 .room-upload-list li[data-state=error] { color:#f0d8af; }
+.room-upload-veil { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.15rem; border-radius:20px; background:rgba(7,8,13,.9); backdrop-filter:blur(12px); padding:1.5rem; text-align:center; }
+.room-upload-kicker { margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; font-weight:700; letter-spacing:.28em; text-transform:uppercase; color:#fff; }
+.room-upload-title { margin:0; max-width:28ch; font-size:1.15rem; font-weight:650; line-height:1.25; color:#f6f5f0; overflow-wrap:anywhere; }
+.room-upload-track { width:100%; max-width:12rem; height:.375rem; border-radius:999px; background:rgba(255,255,255,.1); }
+.room-upload-time,.room-upload-count { margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.82rem; letter-spacing:.04em; color:rgba(255,255,255,.72); }
 .room-reviews a svg,.room-utilities svg { flex:none; }
 .room-utilities { display:flex; flex-wrap:wrap; gap:.35rem 1rem; padding:.6rem 0; }
 .room-utilities a { display:inline-flex; gap:.55rem; align-items:center; font-size:.95rem; min-height:44px; color:#dddeda; }

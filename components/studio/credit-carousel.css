@@ -49,17 +49,19 @@
   align-items: center;
   justify-content: center;
   min-height: var(--credits-row-height);
-  max-width: 100%;
+  max-width: none;
   color: inherit;
   text-decoration: none;
   font-size: clamp(1.05rem, 1.5vw, 1.45rem);
   letter-spacing: -0.045em;
   font-weight: 620;
   white-space: nowrap;
+  overflow: visible;
 }
 .s-credits-slide a span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Negative tracking plus a tight box was shaving the right side of the last letter. */
+  overflow: visible;
+  padding-inline: 0.12em;
   white-space: nowrap;
 }
 .s-credits-slide a:hover {

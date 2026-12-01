@@ -32,7 +32,7 @@ export const metadata = pageMeta(
 export default async function Home() {
   const credits = await getCreditLogos()
   const portfolio = await getPublicPortfolio()
-  const selected = portfolio.featured.length ? portfolio.featured : projects.slice(0, 4)
+  const selected = portfolio.featured.length ? portfolio.featured : projects.slice(0, 6)
   return (
     <>
       <script

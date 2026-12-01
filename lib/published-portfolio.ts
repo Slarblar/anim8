@@ -126,7 +126,7 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[], dismis
   return { projects, globe: [...fromBank, ...seeded] }
 }
 
-/** Turns the Homepage credits selection into the four cards on the homepage. */
+/** Turns the Homepage credits selection into the six cards on the homepage. */
 export function selectedWorkProjects(records: WorkPiece[], ids: string[]): Project[] {
   const byId = new Map(records.map((piece) => [piece.id, piece]));
   const seen = new Set<string>();

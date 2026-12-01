@@ -13,10 +13,18 @@
   overflow: hidden;
   container-type: inline-size;
 }
+.s-credits-carousel.is-clipped {
+  /* The cutoff stays one column in. Names travel through that band and dissolve into the bar. */
+  overflow: hidden;
+  --credits-edge: 25%;
+  --credits-fade: 7.5rem;
+  -webkit-mask-image: linear-gradient(90deg, transparent calc(var(--credits-edge) - var(--credits-fade)), #000 var(--credits-edge));
+  mask-image: linear-gradient(90deg, transparent calc(var(--credits-edge) - var(--credits-fade)), #000 var(--credits-edge));
+}
 .s-credits-carousel.is-clipped .s-credits-viewport {
-  /* Left edge matches the marked cutoff: one column in from the old four-across row. */
-  margin-left: 25%;
-  width: 75%;
+  margin-left: var(--credits-edge);
+  width: calc(100% - var(--credits-edge));
+  overflow: visible;
 }
 .s-credits-track {
   display: flex;
@@ -94,9 +102,14 @@
     --credits-row-height: 34px;
     --credits-logo-max: 60px;
   }
+  .s-credits-carousel.is-clipped {
+    --credits-edge: 2.25rem;
+    --credits-fade: 2.25rem;
+  }
   .s-credits-carousel.is-clipped .s-credits-viewport {
     margin-left: 0;
     width: 100%;
+    overflow: hidden;
   }
   .s-credits-slide a {
     font-size: 1.03rem;
@@ -104,10 +117,17 @@
 }
 /* A stationary, wrapping row makes every original link reachable by keyboard
    and gives reduced-motion visitors access to the complete list. */
+.s-credits-carousel:has(.s-credits-set:first-child a:focus-visible),
+.s-credits-carousel.is-static {
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
 .s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-viewport,
 .s-credits-carousel.is-static .s-credits-viewport {
   margin-left: 0;
   width: 100%;
+  overflow: hidden;
 }
 .s-credits-carousel:has(.s-credits-set:first-child a:focus-visible) .s-credits-track {
   animation: none;
@@ -124,9 +144,15 @@
   flex-basis: calc(100% / var(--credits-visible));
 }
 @media (prefers-reduced-motion: reduce) {
+  .s-credits-carousel {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
   .s-credits-viewport {
     margin-left: 0;
     width: 100%;
+    overflow: hidden;
   }
   .s-credits-track {
     animation: none;

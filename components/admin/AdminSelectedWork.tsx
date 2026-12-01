@@ -48,7 +48,7 @@ export function AdminSelectedWork({ pieces, initialIds }: { pieces: WorkPiece[];
       const data = (await res.json()) as { ids?: string[]; error?: string };
       if (!res.ok || !data.ids) throw new Error(data.error || 'Could not save Selected work.');
       setIds(data.ids);
-      setNotice(data.ids.length ? 'Selected work saved. The homepage uses this order.' : 'Selected work cleared. The homepage keeps its current four projects.');
+      setNotice(data.ids.length ? 'Selected work saved. The homepage uses this order.' : 'Selected work cleared. The homepage keeps its current six projects.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save Selected work.');
     } finally {
@@ -61,8 +61,8 @@ export function AdminSelectedWork({ pieces, initialIds }: { pieces: WorkPiece[];
       <div>
         <h2 className={adminSectionTitle}>Selected work</h2>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          Choose up to four pieces from the work bank. They replace the homepage Selected work row, in this order.
-          Leave the list empty and the homepage keeps its current four projects.
+          Choose up to six pieces from the work bank. They replace the homepage Selected work row, in this order.
+          Leave the list empty and the homepage keeps its current six projects.
         </p>
       </div>
       {error ? <p className={adminAlertError}>{error}</p> : null}

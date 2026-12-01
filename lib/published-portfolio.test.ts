@@ -57,7 +57,7 @@ describe('Work Bank publishing', () => {
     ], ['missing', 'first', 'later', 'first', 'extra', 'nope'])
     expect(cards.map(card => card.slug)).toEqual(['piece-first', 'sao-house'])
     expect(cards[0]).toMatchObject({ fromBank: true, title: 'Work first' })
-    expect(normalizeSelectedIds(['first', 'first', '../no', 'later', 'third', 'fourth', 'fifth'])).toEqual(['first', 'later', 'third', 'fourth'])
+    expect(normalizeSelectedIds(['first', 'first', '../no', 'later', 'third', 'fourth', 'fifth', 'sixth', 'seventh'])).toEqual(['first', 'later', 'third', 'fourth', 'fifth', 'sixth'])
     expect(normalizeSelectedIds('nope')).toEqual([])
     expect(selectedWorkProjects([{ ...piece('blank'), imageUrl: '', gumletUrl: '' }], ['blank'])).toEqual([])
   })

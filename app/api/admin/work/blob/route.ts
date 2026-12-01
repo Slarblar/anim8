@@ -1,6 +1,7 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/auth-guards';
+import { clientBlobToken } from '@/lib/blob-credentials';
 
 export const maxDuration = 60;
 
@@ -10,8 +11,7 @@ const PREFIX = 'work-bank/';
 const UPLOADS_UNAVAILABLE = 'Image uploads are temporarily unavailable.';
 
 function readWriteToken(): string | undefined {
-  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  return token || undefined;
+  return clientBlobToken();
 }
 
 export async function POST(req: NextRequest) {

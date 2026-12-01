@@ -1,6 +1,7 @@
 import { put } from '@vercel/blob';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/auth-guards';
+import { clientBlobToken } from '@/lib/blob-credentials';
 
 export const maxDuration = 60;
 
@@ -9,7 +10,8 @@ const ALLOWED = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml
 
 export async function POST(req: NextRequest) {
   if (!(await requireAdminSession())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
+  const token = clientBlobToken();
+  if (!token) {
     return NextResponse.json({ error: 'Image uploads are temporarily unavailable.' }, { status: 503 });
   }
 
@@ -29,6 +31,7 @@ export async function POST(req: NextRequest) {
       access: 'public',
       addRandomSuffix: true,
       contentType: file.type,
+      token,
     });
     return NextResponse.json({ url: blob.url });
   } catch (error) {

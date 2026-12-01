@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   assertUploadRequest,
+  MAX_UPLOAD_BYTES,
   datedFolderName,
   formatUploadDuration,
   planFolderUploads,
@@ -19,12 +20,13 @@ it('keeps a readable file name and drops path pieces', () => {
   expect(uploadFileName('.')).toBeNull();
 });
 
-it('rejects empty files and files over 20 GB', () => {
+it('rejects empty files and files over 40 GB', () => {
   expect(assertUploadRequest({ name: 'cut.mov', mimeType: 'video/quicktime', size: 12 }).mimeType).toBe('video/quicktime');
   expect(assertUploadRequest({ name: 'notes', mimeType: '', size: 4 }).mimeType).toBe('application/octet-stream');
+  expect(assertUploadRequest({ name: 'reel.mov', mimeType: 'video/quicktime', size: MAX_UPLOAD_BYTES }).name).toBe('reel.mov');
   expect(() => assertUploadRequest({ name: 'empty.mov', mimeType: 'video/quicktime', size: 0 })).toThrow(UploadRejected);
-  expect(() => assertUploadRequest({ name: 'huge.mov', mimeType: 'video/quicktime', size: 20 * 1024 * 1024 * 1024 + 1 })).toThrow(
-    /20 GB/
+  expect(() => assertUploadRequest({ name: 'huge.mov', mimeType: 'video/quicktime', size: MAX_UPLOAD_BYTES + 1 })).toThrow(
+    /40 GB/
   );
 });
 

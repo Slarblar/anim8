@@ -1,5 +1,6 @@
 /** Footage and other client files. The bytes go browser → Drive, not through this server. */
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 40 * 1024 * 1024 * 1024;
+export const MAX_UPLOAD_SIZE_MESSAGE = 'Files need to be 40 GB or smaller.';
 export const MAX_UPLOAD_BATCH = 500;
 
 const IGNORED_UPLOAD_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
@@ -126,7 +127,7 @@ export function assertUploadRequest(input: {
   if (!name) throw new UploadRejected('Choose a file with a name.');
   const size = typeof input.size === 'number' ? input.size : Number.NaN;
   if (!Number.isFinite(size) || size <= 0) throw new UploadRejected('That file is empty.');
-  if (size > MAX_UPLOAD_BYTES) throw new UploadRejected('Files need to be 20 GB or smaller.');
+  if (size > MAX_UPLOAD_BYTES) throw new UploadRejected(MAX_UPLOAD_SIZE_MESSAGE);
   const mimeType = uploadMimeType(typeof input.mimeType === 'string' ? input.mimeType : '');
   return { name, mimeType, size };
 }

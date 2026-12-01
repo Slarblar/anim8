@@ -5,6 +5,7 @@ import { FiFolder, FiUpload } from 'react-icons/fi';
 import {
   MAX_UPLOAD_BATCH,
   MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_SIZE_MESSAGE,
   formatUploadDuration,
   planFolderUploads,
   uploadTimeLeft,
@@ -235,7 +236,7 @@ export function ClientFolderUpload({
         total: oversized.file.size,
         fileIndex: 0,
         fileCount: 0,
-        error: 'Files need to be 20 GB or smaller.',
+        error: MAX_UPLOAD_SIZE_MESSAGE,
       });
       activeRef.current = false;
       return;

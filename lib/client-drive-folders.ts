@@ -1,5 +1,5 @@
 import 'server-only';
-import { addBriefReferenceComment, appendTaskNotes } from './asana';
+import { addBriefReferenceComment, appendTaskNotes, getTaskFolderSource, setTaskFinalLink } from './asana';
 import { getClientBySlug, type ClientRecord } from './client-registry';
 import { clientPortalUrl } from './client-portal-url';
 import { formatConversationalBriefForAsana } from './conversational-brief-submit';
@@ -164,6 +164,7 @@ export async function fileSubmittedBrief(client: ClientRecord, draft: Conversati
 
     try {
       await appendTaskNotes(taskGid, `Drive folder: ${folder.folderUrl}`);
+      await setTaskFinalLink(taskGid, folder.folderUrl);
       if (folder.needsReview) {
         await addBriefReferenceComment(taskGid, 'Filed to _TRIAGE, please check and move');
       }
@@ -172,6 +173,63 @@ export async function fileSubmittedBrief(client: ClientRecord, draft: Conversati
     }
   } catch (error) {
     console.error(`Drive folder bookkeeping failed for task ${taskGid}`, error);
+  } finally {
+    await kv.del(LOCK_PREFIX + taskGid).catch(() => undefined);
+  }
+}
+
+/**
+ * Creates the Drive folder for an existing portal task and writes the URL into
+ * Asana's Link Final column. Reuses a folder that was already filed for this task.
+ */
+export async function generateTaskFolder(
+  client: ClientRecord,
+  taskGid: string
+): Promise<{ folderUrl: string; folderName: string }> {
+  if (!client.driveFiling) {
+    throw new Error('Drive filing is not set up for this client.');
+  }
+
+  const kv = getKv();
+  const existing = await kv.get<BriefFolderRecord | null>(FOLDER_PREFIX + taskGid);
+  if (existing?.folderUrl) {
+    await setTaskFinalLink(taskGid, existing.folderUrl);
+    return { folderUrl: existing.folderUrl, folderName: existing.folderName };
+  }
+
+  if (!(await kv.set(LOCK_PREFIX + taskGid, 1, { nx: true, ex: LOCK_SECONDS }))) {
+    throw new Error('A folder is already being generated for this project.');
+  }
+
+  try {
+    const source = await getTaskFolderSource(taskGid);
+    const folder = await createBriefFolder(
+      {
+        clientSlug: client.slug,
+        brief: { id: taskGid, title: source.name, text: source.notes || source.name },
+        links: [
+          ...(source.permalinkUrl ? [{ label: 'Asana', url: source.permalinkUrl }] : []),
+          { label: 'Portal', url: clientPortalUrl(client.slug) },
+        ],
+      },
+      { ops: new GoogleDriveOps(), registry, classify: makeClaudeClassifier() }
+    );
+    const record: BriefFolderRecord = {
+      taskGid,
+      clientSlug: client.slug,
+      folderId: folder.folderId,
+      folderUrl: folder.folderUrl,
+      folderName: folder.folderName,
+      needsReview: folder.needsReview,
+      createdAt: new Date().toISOString(),
+    };
+    await kv.set(FOLDER_PREFIX + taskGid, record);
+    await appendTaskNotes(taskGid, `Drive folder: ${folder.folderUrl}`);
+    await setTaskFinalLink(taskGid, folder.folderUrl);
+    if (folder.needsReview) {
+      await addBriefReferenceComment(taskGid, 'Filed to _TRIAGE, please check and move');
+    }
+    return { folderUrl: folder.folderUrl, folderName: folder.folderName };
   } finally {
     await kv.del(LOCK_PREFIX + taskGid).catch(() => undefined);
   }

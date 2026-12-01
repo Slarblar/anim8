@@ -36,9 +36,10 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
       'We could not load your projects right now. You can still submit a new request below.';
   }
 
-  // Internal Drive links: only rendered for studio admins previewing the portal.
+  // Internal Drive links and folder generation: studio admins previewing the portal.
+  const admin = await requireAdminSession();
   let studioDriveFolders: Record<string, string> | undefined;
-  if (await requireAdminSession()) {
+  if (admin) {
     const gids = [...pendingProjects, ...approvedProjects, ...activeProjects, ...pastProjects].map((t) => t.gid);
     studioDriveFolders = await getBriefFolders(gids).catch((err) => {
       console.error('Failed to load brief Drive folders', err);
@@ -53,6 +54,7 @@ export default async function ClientPortalPage({ params, searchParams }: PagePro
       driveFolderUrl={client.driveFolderUrl}
       frameReviewLinks={client.frameReviewLinks}
       studioDriveFolders={studioDriveFolders}
+      canGenerateFolders={Boolean(admin)}
       pendingProjects={pendingProjects}
       approvedProjects={approvedProjects}
       activeProjects={activeProjects}

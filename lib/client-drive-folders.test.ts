@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   folder: vi.fn(),
   notes: vi.fn(),
   comment: vi.fn(),
+  finalLink: vi.fn(),
 }));
 
 vi.mock('./auth-guards', () => ({ requireAdminSession: async () => (state.admin ? { email: 'admin@example.org' } : null) }));
@@ -33,6 +34,8 @@ vi.mock('./kv', () => ({
 vi.mock('./asana', () => ({
   addBriefReferenceComment: state.comment,
   appendTaskNotes: state.notes,
+  setTaskFinalLink: state.finalLink,
+  getTaskFolderSource: async () => ({ name: 'Storyboard', notes: 'Episode boards', permalinkUrl: 'https://app.asana.com/0/0/task1' }),
   createBriefSubtask: vi.fn(),
   createClientSubmission: vi.fn(),
 }));
@@ -44,7 +47,7 @@ vi.mock('./drive', async (importOriginal) => ({
 }));
 
 import { PATCH } from '../app/api/admin/clients/[slug]/route';
-import { fileSubmittedBrief, getBriefFolders } from './client-drive-folders';
+import { fileSubmittedBrief, generateTaskFolder, getBriefFolders } from './client-drive-folders';
 import { getClientBySlug, type ClientRecord } from './client-registry';
 import { createDraftState } from './conversational-brief-store';
 
@@ -89,6 +92,7 @@ beforeEach(() => {
   state.folder.mockReset();
   state.notes.mockReset();
   state.comment.mockReset();
+  state.finalLink.mockReset();
   delete process.env.DESIGN_DRIVE_ID;
   state.rows.set(
     'client-portal:acme',
@@ -163,6 +167,7 @@ describe('fileSubmittedBrief', () => {
     expect(input.links[0]).toEqual({ label: 'Asana', url: 'https://app.asana.com/0/0/task1' });
 
     expect(state.notes).toHaveBeenCalledWith('task1', `Drive folder: ${filed.folderUrl}`);
+    expect(state.finalLink).toHaveBeenCalledWith('task1', filed.folderUrl);
     expect(state.comment).not.toHaveBeenCalled();
     expect(await getBriefFolders(['task1', 'other'])).toEqual({ task1: filed.folderUrl });
   });
@@ -182,6 +187,21 @@ describe('fileSubmittedBrief', () => {
     state.folder.mockResolvedValue(filed);
     await fileSubmittedBrief(client, confirmedDraft());
     expect(await getBriefFolders(['task1'])).toEqual({ task1: filed.folderUrl });
+  });
+
+  it('writes an existing folder into Link Final without creating another', async () => {
+    state.rows.set('client-brief-folder:task9', JSON.stringify({ ...filed, taskGid: 'task9', folderName: 'Already' }));
+    await expect(generateTaskFolder(client, 'task9')).resolves.toEqual({
+      folderUrl: filed.folderUrl,
+      folderName: 'Already',
+    });
+    expect(state.folder).not.toHaveBeenCalled();
+    expect(state.finalLink).toHaveBeenCalledWith('task9', filed.folderUrl);
+  });
+
+  it('refuses to generate a folder when Drive filing is not set up', async () => {
+    await expect(generateTaskFolder({ ...client, driveFiling: undefined }, 'task1')).rejects.toThrow(/not set up/);
+    expect(state.folder).not.toHaveBeenCalled();
   });
 
   it('does nothing for clients without a tier or briefs not yet in Asana', async () => {

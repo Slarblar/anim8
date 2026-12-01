@@ -6,6 +6,7 @@ import {
   FIELD_CLIENT_STATUS,
   FIELD_COST_ESTIMATE,
   FIELD_FINAL_COST,
+  FIELD_LINK_FINAL,
   FIELD_DESIGN_CLIENTS,
   FIELD_PIPELINE_STATUS,
   FIELD_PRODUCTION_CLIENT,
@@ -30,7 +31,10 @@ function getToken(): string {
   return token;
 }
 
-async function asanaFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function asanaFetchPage<T>(
+  path: string,
+  init: RequestInit = {}
+): Promise<{ data: T; offset?: string }> {
   const res = await fetch(`${ASANA_BASE}${path}`, {
     ...init,
     headers: {
@@ -47,8 +51,13 @@ async function asanaFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error(`Asana API ${path} failed: ${res.status} ${body}`);
   }
 
-  const json = await res.json();
-  return json.data as T;
+  const json = (await res.json()) as { data: T; next_page?: { offset?: string } };
+  return { data: json.data, offset: json.next_page?.offset };
+}
+
+async function asanaFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const page = await asanaFetchPage<T>(path, init);
+  return page.data;
 }
 
 export type ClientFieldFilter = { fieldGid: string; optionGid: string };
@@ -70,6 +79,8 @@ export type ClientPortalTask = {
   finalCost: number | null;
   /** True when estimates are set and client can approve or reject. */
   needsClientApproval: boolean;
+  /** Asana "Link Final". Empty means no folder or final deliverable has been filed. */
+  finalLink: string | null;
   progress: TaskProgress;
 };
 
@@ -80,6 +91,7 @@ export type ClientPortalActiveTask = ClientPortalTask & {
 
 export type ClientPortalApprovedTask = ClientPortalTask & {
   status: string | null;
+  pipeline?: 'Production' | 'Design' | null;
 };
 
 export type ClientPortalPastTask = ClientPortalTask & {
@@ -98,6 +110,7 @@ export type ClientPortalTasks = {
 type AsanaCustomFieldRaw = {
   gid: string;
   number_value?: number | null;
+  text_value?: string | null;
   display_value?: string | null;
   enum_value?: { gid?: string | null; name?: string | null } | null;
 };
@@ -126,6 +139,7 @@ const TASK_OPT_FIELDS = [
   'memberships.section.name',
   'custom_fields.gid',
   'custom_fields.number_value',
+  'custom_fields.text_value',
   'custom_fields.display_value',
   'custom_fields.enum_value.name',
   'custom_fields.enum_value.gid',
@@ -167,6 +181,16 @@ function readNumberCustomField(
   return field.number_value;
 }
 
+function readTextCustomField(
+  customFields: AsanaCustomFieldRaw[] | undefined,
+  fieldGid: string
+): string | null {
+  const field = customFields?.find((item) => item.gid === fieldGid);
+  const raw = field?.text_value ?? field?.display_value;
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  return value || null;
+}
+
 function readEnumCustomFieldLabel(
   customFields: AsanaCustomFieldRaw[] | undefined,
   fieldGid: string
@@ -189,30 +213,33 @@ function isPastLabel(raw: string | null | undefined): boolean {
   return /^(complete[d]?|done|archiv(e|ed))\b/.test(sectionLabel(raw));
 }
 
-/**
- * Board columns used for studio housekeeping, not client project oversight.
- * New Submissions still shows when an estimate is ready for the client to
- * approve or reject; otherwise it is treated as an internal intake queue.
- */
+/** Board columns used for studio housekeeping, not client project oversight. */
 export function isInternalOrgSection(name: string | null | undefined): boolean {
-  return /^(templates?|new submissions?|weekly sops?)$/.test(sectionLabel(name));
+  return /^(templates?|weekly sops?)$/.test(sectionLabel(name));
+}
+
+const LATER_WORK_SECTION = /^(in progress|review|blocked\/waiting|approved projects)$/;
+const PLANNING_SECTION = /^(new submissions?|processing)$/;
+
+/**
+ * Planning comes from New Submissions and Processing.
+ * A task that has also moved into a later column stays with that later column.
+ */
+export function isPlanningColumnTask(task: {
+  memberships?: Array<{ section?: { name?: string | null } | null }>;
+}): boolean {
+  const labels = (task.memberships ?? [])
+    .map((membership) => sectionLabel(membership.section?.name))
+    .filter(Boolean);
+  if (labels.some((label) => LATER_WORK_SECTION.test(label))) return false;
+  return labels.some((label) => PLANNING_SECTION.test(label));
 }
 
 /** True when a task belongs only to studio housekeeping columns. */
 export function isHiddenFromClientPortal(task: {
   memberships?: Array<{ section?: { name?: string | null } | null }>;
-  custom_fields?: AsanaCustomFieldRaw[];
 }): boolean {
-  const labels = (task.memberships ?? [])
-    .map((membership) => sectionLabel(membership.section?.name))
-    .filter(Boolean);
-  if (labels.some((label) => /^(templates?|weekly sops?)$/.test(label))) return true;
-  if (!labels.some((label) => /^new submissions?$/.test(label))) return false;
-  if (taskNeedsClientApproval(task as AsanaTaskRaw)) return false;
-  // Still show if the task has also been moved onto a working column.
-  return !labels.some((label) =>
-    /^(in progress|review|processing|blocked\/waiting|approved projects)$/.test(label)
-  );
+  return (task.memberships ?? []).some((membership) => isInternalOrgSection(membership.section?.name));
 }
 
 function isHiddenInternalTask(task: AsanaTaskRaw): boolean {
@@ -300,6 +327,50 @@ async function searchProjectTasks(
 
   const tasks = Array.from(seen.values()).filter((task) => !/^\[template\]/i.test(task.name.trim()));
   return completed ? tasks : sortTasksByDueDate(tasks);
+}
+
+/** True when any of the client's Asana options is set on the task. */
+export function taskMatchesAnyFilter(
+  task: { custom_fields?: AsanaCustomFieldRaw[] },
+  filters: ClientFieldFilter[]
+): boolean {
+  return filters.some(
+    (filter) => readEnumCustomFieldOptionGid(task.custom_fields, filter.fieldGid) === filter.optionGid
+  );
+}
+
+function uniqueFilters(filters: ClientFieldFilter[]): ClientFieldFilter[] {
+  const seen = new Set<string>();
+  return filters.filter((filter) => {
+    const key = `${filter.fieldGid}:${filter.optionGid}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Every parent task in a project. Search is capped at 100, which drops older KPI work. */
+async function listProjectTasks(projectGid: string): Promise<AsanaTaskRaw[]> {
+  const tasks: AsanaTaskRaw[] = [];
+  let offset: string | undefined;
+  do {
+    const params = new URLSearchParams({ opt_fields: TASK_OPT_FIELDS, limit: '100' });
+    if (offset) params.set('offset', offset);
+    const page = await asanaFetchPage<AsanaTaskRaw[]>(`/projects/${projectGid}/tasks?${params}`);
+    tasks.push(...page.data);
+    offset = page.offset;
+  } while (offset);
+  return tasks.filter((task) => !/^\[template\]/i.test(task.name.trim()));
+}
+
+let kpiTaskCache: { at: number; tasks: AsanaTaskRaw[] } | null = null;
+const KPI_TASK_CACHE_MS = 60_000;
+
+async function listKpiTasks(): Promise<AsanaTaskRaw[]> {
+  if (kpiTaskCache && Date.now() - kpiTaskCache.at < KPI_TASK_CACHE_MS) return kpiTaskCache.tasks;
+  const tasks = await listProjectTasks(KPI_PROJECT_GID);
+  kpiTaskCache = { at: Date.now(), tasks };
+  return tasks;
 }
 
 /** Cap concurrent Asana reads — unbounded Promise.all trips their simultaneous-request 429. */
@@ -440,6 +511,7 @@ function toPortalTask(task: AsanaTaskRaw, progress: TaskProgress): ClientPortalT
     costEstimate: readNumberCustomField(task.custom_fields, FIELD_COST_ESTIMATE),
     finalCost: readNumberCustomField(task.custom_fields, FIELD_FINAL_COST),
     needsClientApproval: taskNeedsClientApproval(task),
+    finalLink: readTextCustomField(task.custom_fields, FIELD_LINK_FINAL),
     progress,
   };
 }
@@ -454,10 +526,12 @@ function sortTasksByDueDate<T extends { due_on: string | null }>(tasks: T[]): T[
 }
 
 /**
- * Planning (pending + approved) = intake before a pipeline.
- * Active = production or design pipeline (not complete/archived).
+ * Planning (pending + approved) = New Submissions, Processing, and other intake
+ * tasks that have not moved into a later column.
+ * Active = production or design work past Processing (not complete/archived).
  * Archives (past) = completed tasks, still-open tasks in a Complete / Archived / Done column,
  * and completed tasks from the Anim8 KPI project (scored work that may never have lived on a pipeline board).
+ * KPI rows are matched on Services Clients or the Production Client field, and the whole project is read so older months are not cut off at 100.
  *
  * Subtask progress is only fetched for active pipeline tasks (shown in the UI).
  * Pending/approved/past use empty progress so large lists don't 429 Asana.
@@ -492,9 +566,10 @@ export async function getClientPortalTasks(
   intakeProjectGid: string = INTAKE_PROJECT_GID,
   client: PortalClientContext = {}
 ): Promise<ClientPortalTasks> {
-  const productionFilters = usesBothPipelines(client.engagement)
-    ? await productionFiltersFor(filters, client.names ?? [])
-    : filters;
+  const productionClientFilters = await productionFiltersFor(filters, client.names ?? []);
+  const productionFilters = usesBothPipelines(client.engagement) ? productionClientFilters : filters;
+  // KPI tasks are usually tagged with the Production "Client" field, not Services Clients.
+  const kpiFilters = uniqueFilters([...filters, ...productionClientFilters]);
   const [
     intakeRaw,
     productionRaw,
@@ -502,7 +577,7 @@ export async function getClientPortalTasks(
     intakeDoneRaw,
     productionDoneRaw,
     designDoneRaw,
-    kpiDoneRaw,
+    kpiProjectRaw,
   ] = await Promise.all([
     searchProjectTasks(intakeProjectGid, filters),
     searchProjectTasks(PRODUCTION_PIPELINE_GID, productionFilters),
@@ -510,11 +585,15 @@ export async function getClientPortalTasks(
     searchProjectTasks(intakeProjectGid, filters, { completed: true }),
     searchProjectTasks(PRODUCTION_PIPELINE_GID, productionFilters, { completed: true }),
     searchProjectTasks(DESIGN_PIPELINE_GID, filters, { completed: true }),
-    searchProjectTasks(KPI_PROJECT_GID, filters, { completed: true }),
+    listKpiTasks(),
   ]);
+  const kpiDoneRaw = kpiProjectRaw.filter(
+    (task) => task.completed && taskMatchesAnyFilter(task, kpiFilters)
+  );
 
   const pastRaw = new Map<string, AsanaTaskRaw & { pipeline: 'Production' | 'Design' | null }>();
   const activeRaw = new Map<string, AsanaTaskRaw & { pipeline: 'Production' | 'Design' }>();
+  const planningRaw = new Map<string, AsanaTaskRaw & { pipeline: 'Production' | 'Design' | null }>();
 
   function addPast(task: AsanaTaskRaw, pipeline: 'Production' | 'Design' | null) {
     const existing = pastRaw.get(task.gid);
@@ -523,17 +602,33 @@ export async function getClientPortalTasks(
     }
   }
 
+  function addPlanning(task: AsanaTaskRaw, pipeline: 'Production' | 'Design' | null) {
+    const existing = planningRaw.get(task.gid);
+    if (!existing || (existing.pipeline == null && pipeline != null)) {
+      planningRaw.set(task.gid, { ...task, pipeline });
+    }
+  }
+
+  function placeOpenTask(task: AsanaTaskRaw, pipeline: 'Production' | 'Design') {
+    if (isPastTask(task)) {
+      planningRaw.delete(task.gid);
+      activeRaw.delete(task.gid);
+      addPast(task, pipeline);
+      return;
+    }
+    if (isPlanningColumnTask(task)) {
+      if (!activeRaw.has(task.gid)) addPlanning(task, pipeline);
+      return;
+    }
+    planningRaw.delete(task.gid);
+    if (!activeRaw.has(task.gid)) activeRaw.set(task.gid, { ...task, pipeline });
+  }
+
   for (const task of productionRaw) {
-    if (isHiddenInternalTask(task)) continue;
-    if (isPastTask(task)) addPast(task, 'Production');
-    else activeRaw.set(task.gid, { ...task, pipeline: 'Production' });
+    if (!isHiddenInternalTask(task)) placeOpenTask(task, 'Production');
   }
   for (const task of designRaw) {
-    if (isHiddenInternalTask(task)) continue;
-    if (isPastTask(task)) addPast(task, 'Design');
-    else if (!activeRaw.has(task.gid)) {
-      activeRaw.set(task.gid, { ...task, pipeline: 'Design' });
-    }
+    if (!isHiddenInternalTask(task)) placeOpenTask(task, 'Design');
   }
 
   for (const task of productionDoneRaw) {
@@ -551,7 +646,7 @@ export async function getClientPortalTasks(
     if (!isHiddenInternalTask(task)) addPast(task, null);
   }
 
-  const takenGids = new Set([...activeRaw.keys(), ...pastRaw.keys()]);
+  const takenGids = new Set([...activeRaw.keys(), ...pastRaw.keys(), ...planningRaw.keys()]);
   const intakeOnlyRaw = intakeRaw.filter(
     (task) => !takenGids.has(task.gid) && !isHiddenInternalTask(task)
   );
@@ -572,12 +667,25 @@ export async function getClientPortalTasks(
     if (isPastTask(task)) addPast(task, null);
   }
 
+  const seenPlanning = new Set([...pendingRaw, ...approvedRaw].map((task) => task.gid));
+  for (const task of sortTasksByDueDate(Array.from(planningRaw.values()))) {
+    if (seenPlanning.has(task.gid)) continue;
+    if (taskNeedsClientApproval(task)) pendingRaw.push(task);
+    else approvedRaw.push(task);
+  }
+
   const sortedActiveRaw = sortTasksByDueDate(Array.from(activeRaw.values()));
 
-  const pending = pendingRaw.map((task) => toPortalTask(task, EMPTY_PROGRESS));
-  const approved = approvedRaw.map((task) => ({
+  const pending = sortTasksByDueDate(pendingRaw).map((task) => toPortalTask(task, EMPTY_PROGRESS));
+  const approved = sortTasksByDueDate(approvedRaw).map((task) => ({
     ...toPortalTask(task, EMPTY_PROGRESS),
-    status: readEnumCustomFieldLabel(task.custom_fields, FIELD_CLIENT_STATUS),
+    status:
+      readEnumCustomFieldLabel(task.custom_fields, FIELD_PIPELINE_STATUS) ??
+      readEnumCustomFieldLabel(task.custom_fields, FIELD_CLIENT_STATUS),
+    pipeline: ((): 'Production' | 'Design' | null => {
+      const value = 'pipeline' in task ? task.pipeline : null;
+      return value === 'Production' || value === 'Design' ? value : null;
+    })(),
   }));
   const past = sortPastTasks(
     Array.from(pastRaw.values()).map((task) => toPastPortalTask(task, task.pipeline))
@@ -817,6 +925,52 @@ export async function getClientOwnedTask(
     billableHours: readNumberCustomField(task.custom_fields, FIELD_BILLABLE_HOURS),
     costEstimate: readNumberCustomField(task.custom_fields, FIELD_COST_ESTIMATE),
   };
+}
+
+/** True when the task carries this client's Services Clients or Production Client option. */
+export async function clientOwnsPortalTask(
+  taskGid: string,
+  filters: ClientFieldFilter[],
+  client: PortalClientContext = {}
+): Promise<boolean> {
+  type TaskDetail = { custom_fields?: AsanaCustomFieldRaw[] };
+  let task: TaskDetail;
+  try {
+    task = await asanaFetch<TaskDetail>(
+      `/tasks/${taskGid}?opt_fields=custom_fields.gid,custom_fields.enum_value.gid`
+    );
+  } catch {
+    return false;
+  }
+  const matches = (list: ClientFieldFilter[]) =>
+    list.length > 0 &&
+    list.every(
+      (filter) => readEnumCustomFieldOptionGid(task.custom_fields, filter.fieldGid) === filter.optionGid
+    );
+  if (matches(filters)) return true;
+  if (!usesBothPipelines(client.engagement)) return false;
+  const productionFilters = await productionFiltersFor(filters, client.names ?? []);
+  return matches(productionFilters);
+}
+
+export async function getTaskFolderSource(taskGid: string): Promise<{
+  name: string;
+  notes: string;
+  permalinkUrl: string;
+}> {
+  const task = await asanaFetch<{ name?: string; notes?: string; permalink_url?: string }>(
+    `/tasks/${taskGid}?opt_fields=name,notes,permalink_url`
+  );
+  return {
+    name: task.name?.trim() || 'Creative request',
+    notes: task.notes ?? '',
+    permalinkUrl: task.permalink_url ?? '',
+  };
+}
+
+/** Writes the project folder URL into Asana's Link Final column. */
+export async function setTaskFinalLink(taskGid: string, url: string): Promise<void> {
+  await updateTaskCustomFields(taskGid, { [FIELD_LINK_FINAL]: url });
 }
 
 async function updateTaskCustomFields(

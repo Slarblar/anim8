@@ -1,21 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { isHiddenFromClientPortal, isInternalOrgSection } from './asana';
-import {
-  CLIENT_STATUS_NEW_SUBMISSION,
-  FIELD_BILLABLE_HOURS,
-  FIELD_CLIENT_STATUS,
-  FIELD_COST_ESTIMATE,
-} from './client-portal-asana-config';
+import { isHiddenFromClientPortal, isInternalOrgSection, isPlanningColumnTask, taskMatchesAnyFilter } from './asana';
+import { FIELD_DESIGN_CLIENTS, FIELD_PRODUCTION_CLIENT } from './client-portal-asana-config';
 
 describe('isInternalOrgSection', () => {
-  it('matches Templates, New Submissions, and Weekly SOP columns', () => {
+  it('matches Templates and Weekly SOP columns', () => {
     expect(isInternalOrgSection('TEMPLATES')).toBe(true);
     expect(isInternalOrgSection('Template')).toBe(true);
-    expect(isInternalOrgSection('New Submissions')).toBe(true);
     expect(isInternalOrgSection('WEEKLY SOP')).toBe(true);
     expect(isInternalOrgSection('Weekly SOPs')).toBe(true);
+    expect(isInternalOrgSection('New Submissions')).toBe(false);
+    expect(isInternalOrgSection('Processing')).toBe(false);
     expect(isInternalOrgSection('In Progress')).toBe(false);
-    expect(isInternalOrgSection('Approved Projects')).toBe(false);
   });
 });
 
@@ -29,34 +24,46 @@ describe('isHiddenFromClientPortal', () => {
     ).toBe(true);
   });
 
-  it('hides New Submissions unless an estimate is ready for the client', () => {
+  it('keeps New Submissions and Processing visible', () => {
     expect(
-      isHiddenFromClientPortal({
-        memberships: [{ section: { name: 'New Submissions' } }],
-        custom_fields: [{ gid: FIELD_CLIENT_STATUS, enum_value: { gid: CLIENT_STATUS_NEW_SUBMISSION } }],
-      })
-    ).toBe(true);
-
+      isHiddenFromClientPortal({ memberships: [{ section: { name: 'New Submissions' } }] })
+    ).toBe(false);
     expect(
-      isHiddenFromClientPortal({
-        memberships: [{ section: { name: 'New Submissions' } }],
-        custom_fields: [
-          { gid: FIELD_CLIENT_STATUS, enum_value: { gid: CLIENT_STATUS_NEW_SUBMISSION } },
-          { gid: FIELD_BILLABLE_HOURS, number_value: 8 },
-          { gid: FIELD_COST_ESTIMATE, number_value: 1200 },
-        ],
-      })
+      isHiddenFromClientPortal({ memberships: [{ section: { name: 'Processing' } }] })
     ).toBe(false);
   });
+});
 
-  it('keeps tasks that have moved onto a working column', () => {
+describe('taskMatchesAnyFilter', () => {
+  it('matches either Services Clients or the Production Client field', () => {
+    const task = {
+      custom_fields: [{ gid: FIELD_PRODUCTION_CLIENT, enum_value: { gid: 'sao' } }],
+    };
+    expect(taskMatchesAnyFilter(task, [{ fieldGid: FIELD_DESIGN_CLIENTS, optionGid: 'sao' }])).toBe(false);
     expect(
-      isHiddenFromClientPortal({
+      taskMatchesAnyFilter(task, [
+        { fieldGid: FIELD_DESIGN_CLIENTS, optionGid: 'sao' },
+        { fieldGid: FIELD_PRODUCTION_CLIENT, optionGid: 'sao' },
+      ])
+    ).toBe(true);
+  });
+});
+
+describe('isPlanningColumnTask', () => {
+  it('treats New Submissions and Processing as planning', () => {
+    expect(isPlanningColumnTask({ memberships: [{ section: { name: 'New Submissions' } }] })).toBe(true);
+    expect(isPlanningColumnTask({ memberships: [{ section: { name: 'Processing' } }] })).toBe(true);
+  });
+
+  it('keeps a task in the later column once work has moved on', () => {
+    expect(
+      isPlanningColumnTask({
         memberships: [
-          { section: { name: 'New Submissions' } },
+          { section: { name: 'Processing' } },
           { section: { name: 'In Progress' } },
         ],
       })
     ).toBe(false);
+    expect(isPlanningColumnTask({ memberships: [{ section: { name: 'Review' } }] })).toBe(false);
   });
 });

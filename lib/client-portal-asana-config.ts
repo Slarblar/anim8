@@ -24,6 +24,8 @@ export const CREATIVE_SECTION_PROCESSING = '1220592413671600';
 export const PRODUCTION_CLIENT_SAO_HOUSE = '1211831230938217';
 
 export const FIELD_PRIMARY_LINK = '1211366364979261';
+/** "Link Final" — filled once a project folder (or final deliverable) exists. */
+export const FIELD_LINK_FINAL = '1211713499071147';
 export const FIELD_CLIENT_STATUS = '1216740243131238';
 export const CLIENT_STATUS_NEW_SUBMISSION = '1216732614798564';
 export const FIELD_TASK_TYPE = '1211831230938188';

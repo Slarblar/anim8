@@ -45,6 +45,8 @@ type ClientPortalProps = {
   frameReviewLinks?: FrameReviewLink[];
   /** Asana task gid → internal Drive folder. Only passed for admin sessions. */
   studioDriveFolders?: Record<string, string>;
+  /** Studio admins can file a Drive folder when Asana's Link Final column is empty. */
+  canGenerateFolders?: boolean;
   pendingProjects: ClientPortalTask[];
   approvedProjects: ClientPortalApprovedTask[];
   activeProjects: ClientPortalActiveTask[];
@@ -296,6 +298,8 @@ function CollapsibleTaskCard({
   actionLoadingGid,
   onApprove,
   onReject,
+  onGenerateFolder,
+  canGenerateFolders,
   index,
 }: {
   task: PortalTask;
@@ -310,6 +314,8 @@ function CollapsibleTaskCard({
   actionLoadingGid?: string | null;
   onApprove?: (taskGid: string) => void;
   onReject?: (task: ClientPortalTask) => void;
+  onGenerateFolder?: (taskGid: string) => void;
+  canGenerateFolders?: boolean;
   index: number;
 }) {
   const reduce = useReducedMotion();
@@ -387,6 +393,18 @@ function CollapsibleTaskCard({
         {header}
       </button>
 
+      {canGenerateFolders && !task.finalLink ? (
+        <button
+          type="button"
+          className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-cyan transition hover:text-brand-lime disabled:opacity-50"
+          disabled={Boolean(actionLoadingGid)}
+          onClick={() => onGenerateFolder?.(task.gid)}
+        >
+          <FiFolder aria-hidden />
+          {actionLoadingGid === task.gid ? 'Generating folder…' : 'Generate folder'}
+        </button>
+      ) : null}
+
       {isActiveVariant ? <ProgressBar progress={task.progress} /> : null}
 
       <div
@@ -439,6 +457,8 @@ function TaskList({
   actionLoadingGid,
   onApprove,
   onReject,
+  onGenerateFolder,
+  canGenerateFolders,
 }: {
   tasks: PortalTask[];
   emptyMessage: string;
@@ -452,6 +472,8 @@ function TaskList({
   actionLoadingGid?: string | null;
   onApprove?: (taskGid: string) => void;
   onReject?: (task: ClientPortalTask) => void;
+  onGenerateFolder?: (taskGid: string) => void;
+  canGenerateFolders?: boolean;
 }) {
   const [expandedGids, setExpandedGids] = useState<Set<string>>(() => defaultExpandedTaskGids(tasks));
   const seenGidsRef = useRef<Set<string>>(new Set(tasks.map((task) => task.gid)));
@@ -517,6 +539,8 @@ function TaskList({
           actionLoadingGid={actionLoadingGid}
           onApprove={onApprove}
           onReject={onReject}
+          onGenerateFolder={onGenerateFolder}
+          canGenerateFolders={canGenerateFolders}
         />
       ))}
     </ul>
@@ -545,7 +569,17 @@ function groupArchives(tasks: ClientPortalPastTask[]): { year: string; tasks: Cl
     .map(([year, yearTasks]) => ({ year, tasks: yearTasks }));
 }
 
-function ArchiveSection({ tasks }: { tasks: ClientPortalPastTask[] }) {
+function ArchiveSection({
+  tasks,
+  canGenerateFolders,
+  actionLoadingGid,
+  onGenerateFolder,
+}: {
+  tasks: ClientPortalPastTask[];
+  canGenerateFolders?: boolean;
+  actionLoadingGid?: string | null;
+  onGenerateFolder?: (taskGid: string) => void;
+}) {
   const pipelines = useMemo(() => {
     const present = new Set(tasks.map((task) => task.pipeline).filter((pipeline): pipeline is 'Production' | 'Design' => Boolean(pipeline)));
     return (['Production', 'Design'] as const).filter((pipeline) => present.has(pipeline));
@@ -643,7 +677,15 @@ function ArchiveSection({ tasks }: { tasks: ClientPortalPastTask[] }) {
             </button>
             {open ? (
               <div className="ml-3 border-l border-white/10 pl-3 min-[480px]:ml-4 min-[480px]:pl-4">
-                <TaskList tasks={group.tasks} emptyMessage="" pastSection nested />
+                <TaskList
+                  tasks={group.tasks}
+                  emptyMessage=""
+                  pastSection
+                  nested
+                  canGenerateFolders={canGenerateFolders}
+                  actionLoadingGid={actionLoadingGid}
+                  onGenerateFolder={onGenerateFolder}
+                />
               </div>
             ) : null}
           </section>
@@ -666,6 +708,7 @@ export function ClientPortal({
   tasksError: initialTasksError,
   showSubmittedSuccess = false,
   submittedName = '',
+  canGenerateFolders = false,
 }: ClientPortalProps) {
   const [pendingProjects, setPendingProjects] = useState(initialPending);
   const [approvedProjects, setApprovedProjects] = useState(initialApproved);
@@ -710,6 +753,24 @@ export function ClientPortal({
     const interval = window.setInterval(refreshProgress, PROGRESS_POLL_MS);
     return () => window.clearInterval(interval);
   }, [refreshProgress]);
+
+  const handleGenerateFolder = useCallback(
+    async (taskGid: string) => {
+      setActionLoadingGid(taskGid);
+      setActionError(null);
+      try {
+        const res = await fetch(`/api/clients/${slug}/tasks/${taskGid}/folder`, { method: 'POST' });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) throw new Error(data.error || 'Could not generate the folder.');
+        await refreshProgress();
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not generate the folder.');
+      } finally {
+        setActionLoadingGid(null);
+      }
+    },
+    [refreshProgress, slug]
+  );
 
   const handleApprove = useCallback(
     async (taskGid: string) => {
@@ -851,6 +912,8 @@ export function ClientPortal({
                   setRejectError(null);
                   setRejectTask(task);
                 }}
+                canGenerateFolders={canGenerateFolders}
+                onGenerateFolder={handleGenerateFolder}
               />
             ) : null}
             {approvedProjects.length > 0 ? (
@@ -859,6 +922,10 @@ export function ClientPortal({
                 emptyMessage="No approved projects right now."
                 approvedSection
                 showApprovedStatus
+                showPipeline
+                canGenerateFolders={canGenerateFolders}
+                actionLoadingGid={actionLoadingGid}
+                onGenerateFolder={handleGenerateFolder}
               />
             ) : null}
           </>
@@ -869,9 +936,19 @@ export function ClientPortal({
           tasks={activeProjects}
           emptyMessage="No active projects right now."
           showPipeline
+          canGenerateFolders={canGenerateFolders}
+          actionLoadingGid={actionLoadingGid}
+          onGenerateFolder={handleGenerateFolder}
         />
         )}
-        {projectView === 'archive' && <ArchiveSection tasks={pastProjects} />}
+        {projectView === 'archive' && (
+          <ArchiveSection
+            tasks={pastProjects}
+            canGenerateFolders={canGenerateFolders}
+            actionLoadingGid={actionLoadingGid}
+            onGenerateFolder={handleGenerateFolder}
+          />
+        )}
       </section>
       </div>
 

@@ -46,6 +46,8 @@ export function catalogWorkPieces(hidden: string[] = []): WorkPiece[] {
         format: item.format,
         category,
         description: item.desc,
+        role: '',
+        sections: [],
         order,
       },
     }

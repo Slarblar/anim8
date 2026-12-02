@@ -92,13 +92,14 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[], dismis
 
   for (const piece of selected) {
     if (piece.placement!.portfolio !== 'project') continue
-    const { category, description, format } = piece.placement!
+    const { category, description, format, role, sections } = piece.placement!
     const id = gumletIdFromUrl(piece.gumletUrl)
     const discipline = piece.tags.map((tag) => workTagLabel(tag)).join(' · ')
     custom.push({
       fromBank: true, slug: projectSlug(piece.id), title: piece.title, client: piece.client || 'Anim-8',
-      category, discipline, role: discipline, introduction: description, image: pieceStill(piece),
+      category, discipline, role: role || discipline, introduction: description, image: pieceStill(piece),
       alt: piece.title, films: id ? [{ id, title: piece.title, portrait: format === 'portrait' }] : undefined,
+      sections: sections?.length ? sections : undefined,
     })
   }
   projects.unshift(...custom)
@@ -155,6 +156,20 @@ export function selectedWorkProjects(records: WorkPiece[], ids: string[]): Proje
     if (cards.length === SELECTED_WORK_LIMIT) break;
   }
   return cards;
+}
+
+export function applyCaseCopies(projects: Project[], copies: Record<string, { title: string; introduction: string; role: string; sections: { title: string; text: string }[] }>): Project[] {
+  return projects.map((project) => {
+    const copy = copies[project.slug];
+    if (!copy) return project;
+    return {
+      ...project,
+      title: copy.title || project.title,
+      introduction: copy.introduction || project.introduction,
+      role: copy.role || project.role,
+      sections: copy.sections.length ? copy.sections : project.sections,
+    };
+  });
 }
 
 export type CaseStudyChoice = {

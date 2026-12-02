@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assemblePortfolio, originalPortfolio, selectedWorkProjects, validPortfolioParent } from './published-portfolio'
+import { applyCaseCopies, assemblePortfolio, originalPortfolio, selectedWorkProjects, validPortfolioParent } from './published-portfolio'
 import { DEFAULT_PLACEMENT, normalizeSelectedIds, parseWorkInput, type WorkPiece, type WorkPlacement } from './work-bank'
 
 function piece(id: string, placement?: Partial<WorkPlacement>): WorkPiece {
@@ -32,6 +32,17 @@ describe('Work Bank publishing', () => {
     expect(removed.projects.some(p=>p.slug==='piece-parent')).toBe(false)
     expect(removed.globe[0]?.caseSlug).toBeUndefined()
   })
+  it('publishes a case study with its own page text', () => {
+    const study = piece('launch', {
+      portfolio: 'project', category: 'Film', description: 'Opening line.',
+      role: 'We directed it.', sections: [{ title: 'The cut', text: 'A short essay.' }],
+    })
+    const page = assemblePortfolio([study], []).projects[0]
+    expect(page).toMatchObject({
+      slug: 'piece-launch', introduction: 'Opening line.', role: 'We directed it.',
+      sections: [{ title: 'The cut', text: 'A short essay.' }],
+    })
+  })
   it('adds modules to an original case study without mutating its defaults', () => {
     const item = piece('still',{portfolio:'sao-house'})
     expect(assemblePortfolio([item],[]).projects.find(p=>p.slug==='sao-house')?.modules?.length).toBe(1)
@@ -59,6 +70,8 @@ describe('Work Bank publishing', () => {
     expect(cards[0]).toMatchObject({ fromBank: true, title: 'Work first' })
     expect(cards[1]).toMatchObject({ title: 'The world before the café.', client: 'Sao House' })
     expect(cards[1].fromBank).toBeUndefined()
+    const copied = applyCaseCopies(cards, { 'sao-house': { title: 'A new headline.', introduction: '', role: 'A new role.', sections: [] } })
+    expect(copied[1]).toMatchObject({ title: 'A new headline.', role: 'A new role.', introduction: cards[1].introduction })
     const rolled = selectedWorkProjects([
       piece('a', { portfolio: 'sao-house' }),
       piece('b', { portfolio: 'sao-house' }),

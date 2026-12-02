@@ -28,6 +28,7 @@ import {
   pieceCaption,
   pieceStill,
   workTagLabel,
+  type CaseCopy,
   type WorkPiece,
   type WorkTag,
 } from '@/lib/work-bank';
@@ -89,6 +90,8 @@ async function uploadStill(file: File): Promise<string> {
 
 export function AdminWorkBank() {
   const [pieces, setPieces] = useState<WorkPiece[]>([]);
+  const [copies, setCopies] = useState<Record<string, CaseCopy>>({});
+  const [copyDraft, setCopyDraft] = useState<(CaseCopy & { slug: string; client: string }) | null>(null);
   const [customTags, setCustomTags] = useState<WorkTagDef[]>([]);
   const [tagName, setTagName] = useState('');
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -104,9 +107,10 @@ export function AdminWorkBank() {
     setError(null);
     try {
       const res = await fetch('/api/admin/work', { cache: 'no-store' });
-      const data = (await res.json().catch(() => ({}))) as { pieces?: WorkPiece[]; tags?: WorkTagDef[]; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { pieces?: WorkPiece[]; tags?: WorkTagDef[]; copies?: Record<string, CaseCopy>; error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Could not load the work bank.');
       setPieces(Array.isArray(data.pieces) ? data.pieces : []);
+      setCopies(data.copies && typeof data.copies === 'object' ? data.copies : {});
       setCustomTags(Array.isArray(data.tags) ? data.tags.filter((tag) => tag && isWorkTag(tag.id) && !isBuiltinTag(tag.id)) : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the work bank.');
@@ -132,6 +136,7 @@ export function AdminWorkBank() {
   function edit(piece: WorkPiece) {
     setNotice(null);
     setError(null);
+    setCopyDraft(null);
     setDraft({
       id: piece.id,
       title: piece.title,
@@ -141,7 +146,7 @@ export function AdminWorkBank() {
       gumletUrl: piece.gumletUrl,
       tags: piece.tags,
       stat: piece.stat,
-      placement: piece.placement || DEFAULT_PLACEMENT,
+      placement: { ...DEFAULT_PLACEMENT, ...piece.placement, sections: piece.placement?.sections ?? [] },
       updatedAt: piece.updatedAt,
       file: null,
     });
@@ -192,13 +197,15 @@ export function AdminWorkBank() {
       } else {
         setBusy('save');
       }
+      const isStudy = draft.placement.portfolio === 'project';
+      const tags = draft.tags.length ? draft.tags : [draft.placement.category === 'Film' ? 'video' : draft.placement.category === 'Animation' ? 'animation' : 'design'];
       const payload = {
         title: draft.title,
         client: draft.client,
         year: draft.year,
         imageUrl,
         gumletUrl: draft.gumletUrl,
-        tags: draft.tags,
+        tags,
         stat: draft.stat,
         placement: draft.placement,
       };
@@ -211,7 +218,7 @@ export function AdminWorkBank() {
       if (!res.ok) throw new Error(data.error ?? 'Could not save that piece.');
       setDraft(EMPTY);
       setFormKey((key) => key + 1);
-      setNotice(draft.id ? 'Piece updated.' : 'Piece added to the bank.');
+      setNotice(draft.id ? (isStudy ? 'Case study updated.' : 'Piece updated.') : (isStudy ? 'Case study created.' : 'Piece added to the bank.'));
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save that piece.');
@@ -240,11 +247,62 @@ export function AdminWorkBank() {
     setDraft(current => ({ ...current, placement: { ...current.placement, ...update } }));
   }
 
-  const allParents = [...projects.map(p => ({ slug: p.slug, title: p.client + ' / ' + p.title })),
-    ...pieces.filter(p => p.placement?.portfolio === 'project')
-      .map(p => ({ slug: projectSlug(p.id), title: p.client ? p.client + ' / ' + p.title : p.title }))];
+  async function saveCopy() {
+    if (!copyDraft || busy) return;
+    setBusy('save');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/work/case-copy', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(copyDraft),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? 'Could not save that case study.');
+      setCopyDraft(null);
+      setNotice('Case study text saved.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save that case study.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function editSiteCopy(slug: string) {
+    const project = projects.find((item) => item.slug === slug);
+    const saved = copies[slug];
+    const parent = allParents.find((item) => item.slug === slug);
+    setNotice(null);
+    setError(null);
+    setCopyDraft({
+      slug,
+      client: parent?.client || project?.client || '',
+      title: saved?.title || project?.title || '',
+      introduction: saved?.introduction || project?.introduction || '',
+      role: saved?.role || project?.role || '',
+      sections: (saved?.sections?.length ? saved.sections : project?.sections) ?? [],
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function begin(next: Draft) {
+    setNotice(null);
+    setError(null);
+    setCopyDraft(null);
+    setDraft(next);
+    setFormKey((key) => key + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  const studioParents = projects.map(p => ({ slug: p.slug, client: p.client, title: p.title, editableId: null as string | null }));
+  const bankParents = pieces.filter(p => p.placement?.portfolio === 'project')
+    .map(p => ({ slug: projectSlug(p.id), client: p.client || 'Anim-8', title: p.title, editableId: p.id }));
+  const allParents = [...studioParents, ...bankParents];
   const parents = allParents.filter(p => p.slug !== projectSlug(draft.id || ''));
   const still = previewUrl || pieceStill(draft);
+  const isStudy = draft.placement.portfolio === 'project';
   const tagChoices: WorkTagDef[] = [
     ...WORK_TAGS,
     ...customTags.filter((tag) => !isBuiltinTag(tag.id)),
@@ -258,16 +316,66 @@ export function AdminWorkBank() {
       <div>
         <h1 className={adminSectionTitle}>Work bank</h1>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          These are the pieces inside a project. Assign each one to a case study. The homepage Selected work row is those case studies, chosen under Homepage credits. Show on the globe puts a piece in the 3D portfolio.
+          These are case studies and the pieces inside them. Create a case study to publish a project page, then add pieces to it. Homepage Selected work is chosen under Homepage credits.
         </p>
       </div>
 
       {error ? <p className={adminAlertError}>{error}</p> : null}
       {notice ? <p className={adminAlertSuccess}>{notice}</p> : null}
 
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={adminBtnPrimary} onClick={() => begin({ ...EMPTY, placement: { ...DEFAULT_PLACEMENT, portfolio: 'project' } })}>
+          New case study
+        </button>
+        <button type="button" className={adminBtnSecondary} onClick={() => begin(EMPTY)}>
+          Add a piece
+        </button>
+      </div>
+
+      {copyDraft ? (
+        <section className={adminCard}>
+          <h2 className="mb-4 text-sm font-black uppercase tracking-tight text-white">Edit {copyDraft.client}</h2>
+          <div className="grid max-w-2xl gap-3">
+            <label className={adminLabel}>Headline
+              <input className={adminInput} maxLength={120} value={copyDraft.title} onChange={e => setCopyDraft({ ...copyDraft, title: e.target.value })} />
+            </label>
+            <label className={adminLabel}>Introduction
+              <textarea className={adminInput} maxLength={2000} rows={4} value={copyDraft.introduction} onChange={e => setCopyDraft({ ...copyDraft, introduction: e.target.value })} />
+            </label>
+            <label className={adminLabel}>Our involvement
+              <textarea className={adminInput} maxLength={600} rows={3} value={copyDraft.role} onChange={e => setCopyDraft({ ...copyDraft, role: e.target.value })} />
+            </label>
+            <div className="grid gap-3">
+              <span className={adminLabel}>Page sections</span>
+              {copyDraft.sections.map((section, index) => (
+                <div key={index} className="grid gap-2 rounded-lg border border-white/10 p-3">
+                  <input className={adminInput} maxLength={80} placeholder="Section heading" value={section.title}
+                    onChange={e => setCopyDraft({ ...copyDraft, sections: copyDraft.sections.map((item, i) => i === index ? { ...item, title: e.target.value } : item) })} />
+                  <textarea className={adminInput} maxLength={1200} rows={3} placeholder="Section text" value={section.text}
+                    onChange={e => setCopyDraft({ ...copyDraft, sections: copyDraft.sections.map((item, i) => i === index ? { ...item, text: e.target.value } : item) })} />
+                  <button type="button" className={`${adminBtnGhost} w-fit`} onClick={() => setCopyDraft({ ...copyDraft, sections: copyDraft.sections.filter((_, i) => i !== index) })}>
+                    Remove section
+                  </button>
+                </div>
+              ))}
+              {copyDraft.sections.length < 6 ? (
+                <button type="button" className={`${adminBtnSecondary} w-fit`} onClick={() => setCopyDraft({ ...copyDraft, sections: [...copyDraft.sections, { title: '', text: '' }] })}>
+                  Add a section
+                </button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={adminBtnPrimary} disabled={busy !== null} onClick={() => void saveCopy()}>
+                {busy === 'save' ? 'Saving…' : 'Save case study text'}
+              </button>
+              <button type="button" className={adminBtnSecondary} disabled={busy !== null} onClick={() => setCopyDraft(null)}>Cancel</button>
+            </div>
+          </div>
+        </section>
+      ) : (
       <section className={adminCard}>
         <h2 className="mb-4 text-sm font-black uppercase tracking-tight text-white">
-          {draft.id ? 'Edit piece' : 'Add a piece'}
+          {isStudy ? (draft.id ? 'Edit case study' : 'New case study') : (draft.id ? 'Edit piece' : 'Add a piece')}
         </h2>
         <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
           <div className="relative aspect-[4/5] overflow-hidden rounded-lg border border-white/10 bg-white/[0.03]">
@@ -287,8 +395,23 @@ export function AdminWorkBank() {
             ) : null}
           </div>
           <div className="grid gap-3">
+            {isStudy ? null : (
+              <label className={adminLabel}>Case study
+                <span className="mb-1.5 block text-[10px] font-medium normal-case tracking-normal text-text-muted">
+                  This piece is added to that project page.
+                </span>
+                <select className={adminInput} value={draft.placement.portfolio} onChange={e => place({ portfolio: e.target.value })}>
+                  <option value="">Not assigned</option>
+                  <optgroup label="Assign to a case study">
+                    {parents.map(p => <option key={p.slug} value={p.slug}>{p.client} / {p.title}</option>)}
+                  </optgroup>
+                  {draft.placement.portfolio && !parents.some(p => p.slug === draft.placement.portfolio) &&
+                    <option value={draft.placement.portfolio}>Previously linked project (unpublished)</option>}
+                </select>
+              </label>
+            )}
             <label className={adminLabel}>
-              Project title
+              {isStudy ? 'Headline' : 'Piece title'}
               <input
                 className={adminInput}
                 value={draft.title}
@@ -317,6 +440,43 @@ export function AdminWorkBank() {
                 />
               </label>
             </div>
+            {isStudy ? (
+              <>
+                <label className={adminLabel}>Category
+                  <select className={adminInput} value={draft.placement.category}
+                    onChange={e => place({ category: e.target.value as WorkPlacement['category'] })}>
+                    {['Design', 'Film', 'Animation'].map(c => <option key={c}>{c}</option>)}
+                  </select>
+                </label>
+                <label className={adminLabel}>Introduction
+                  <textarea className={adminInput} maxLength={2000} rows={4} value={draft.placement.description}
+                    onChange={e => place({ description: e.target.value })} />
+                </label>
+                <label className={adminLabel}>Our involvement
+                  <textarea className={adminInput} maxLength={600} rows={3} value={draft.placement.role}
+                    onChange={e => place({ role: e.target.value })} />
+                </label>
+                <div className="grid gap-3">
+                  <span className={adminLabel}>Page sections</span>
+                  {draft.placement.sections.map((section, index) => (
+                    <div key={index} className="grid gap-2 rounded-lg border border-white/10 p-3">
+                      <input className={adminInput} maxLength={80} placeholder="Section heading" value={section.title}
+                        onChange={e => place({ sections: draft.placement.sections.map((item, i) => i === index ? { ...item, title: e.target.value } : item) })} />
+                      <textarea className={adminInput} maxLength={1200} rows={3} placeholder="Section text" value={section.text}
+                        onChange={e => place({ sections: draft.placement.sections.map((item, i) => i === index ? { ...item, text: e.target.value } : item) })} />
+                      <button type="button" className={`${adminBtnGhost} w-fit`} onClick={() => place({ sections: draft.placement.sections.filter((_, i) => i !== index) })}>
+                        Remove section
+                      </button>
+                    </div>
+                  ))}
+                  {draft.placement.sections.length < 6 ? (
+                    <button type="button" className={`${adminBtnSecondary} w-fit`} onClick={() => place({ sections: [...draft.placement.sections, { title: '', text: '' }] })}>
+                      Add a section
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
             <label className={adminLabel}>
               Still
               <span className="mb-1.5 block text-[10px] font-medium normal-case tracking-normal text-text-muted">
@@ -407,66 +567,41 @@ export function AdminWorkBank() {
                 </button>
               </div>
             </fieldset>
-            <label className={adminLabel}>Case study
-              <span className="mb-1.5 block text-[10px] font-medium normal-case tracking-normal text-text-muted">
-                File this piece under a client project. Choose “This piece is the case study” when the piece is the project page itself.
-              </span>
-              <select className={adminInput} value={draft.placement.portfolio} onChange={e => place({ portfolio: e.target.value })}>
-                <option value="">Not assigned</option>
-                <option value="project">This piece is the case study</option>
-                <optgroup label="Assign to a case study">
-                  {parents.map(p => <option key={p.slug} value={p.slug}>{p.title}</option>)}
-                </optgroup>
-                {draft.placement.portfolio && draft.placement.portfolio !== 'project' &&
-                  !parents.some(p => p.slug === draft.placement.portfolio) &&
-                  <option value={draft.placement.portfolio}>Previously linked project (unpublished)</option>}
-              </select>
-            </label>
+            {isStudy ? null : (
+              <label className={adminLabel}>Text on the case study
+                <textarea className={adminInput} maxLength={2000} rows={3} value={draft.placement.description}
+                  onChange={e => place({ description: e.target.value })} />
+              </label>
+            )}
             <fieldset className="grid gap-3 border-t border-white/10 pt-3">
-              <legend className={adminLabel}>Website publishing</legend>
-              <p className="text-xs text-text-muted">The globe is separate from the homepage row. A case study can also appear on the globe.</p>
+              <legend className={adminLabel}>Globe</legend>
               <label className="flex items-center gap-2 text-sm text-white">
                 <input type="checkbox" className={adminCheckbox} checked={draft.placement.globe}
                   onChange={e => place({ globe: e.target.checked })} /> Show on the globe
               </label>
-              {(draft.placement.globe || draft.placement.portfolio) && <>
-                <label className={adminLabel}>Public description
-                  <textarea className={adminInput} maxLength={2000} rows={3} value={draft.placement.description}
-                    onChange={e => place({ description: e.target.value })} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={adminLabel}>Source format
+                  <select className={adminInput} value={draft.placement.format}
+                    onChange={e => place({ format: e.target.value as WorkPlacement['format'] })}>
+                    <option value="landscape">Landscape (16:9)</option><option value="portrait">Portrait (9:16)</option>
+                  </select>
                 </label>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <label className={adminLabel}>Source format
-                    <select className={adminInput} value={draft.placement.format}
-                      onChange={e => place({ format: e.target.value as WorkPlacement['format'] })}>
-                      <option value="landscape">Landscape (16:9)</option><option value="portrait">Portrait (9:16)</option>
-                    </select>
-                  </label>
-                  {draft.placement.portfolio === 'project' && <label className={adminLabel}>Portfolio category
-                    <select className={adminInput} value={draft.placement.category}
-                      onChange={e => place({ category: e.target.value as WorkPlacement['category'] })}>
-                      {['Design','Film','Animation'].map(c => <option key={c}>{c}</option>)}
-                    </select>
-                  </label>}
-                  <label className={adminLabel}>Display order (lowest first)
-                    <input type="number" className={adminInput} min={0} max={9999} value={draft.placement.order}
-                      onChange={e => place({ order: Number(e.target.value) })} />
-                  </label>
-                </div>
-              </>}
+                <label className={adminLabel}>Display order (lowest first)
+                  <input type="number" className={adminInput} min={0} max={9999} value={draft.placement.order}
+                    onChange={e => place({ order: Number(e.target.value) })} />
+                </label>
+              </div>
             </fieldset>
             <div className="flex flex-wrap gap-2 pt-1">
               <button type="button" className={adminBtnPrimary} disabled={busy !== null} onClick={() => void save()}>
-                {busy === 'convert' ? 'Converting…' : busy === 'save' ? 'Saving…' : draft.id ? 'Save changes' : 'Add to bank'}
+                {busy === 'convert' ? 'Converting…' : busy === 'save' ? 'Saving…' : isStudy ? (draft.id ? 'Save case study' : 'Create case study') : (draft.id ? 'Save piece' : 'Add piece')}
               </button>
-              {draft.id || draft.title || draft.file ? (
+              {draft.id || draft.title || draft.file || isStudy ? (
                 <button
                   type="button"
                   className={adminBtnSecondary}
                   disabled={busy !== null}
-                  onClick={() => {
-                    setDraft(EMPTY);
-                    setFormKey((key) => key + 1);
-                  }}
+                  onClick={() => begin(EMPTY)}
                 >
                   Cancel
                 </button>
@@ -475,55 +610,99 @@ export function AdminWorkBank() {
           </div>
         </div>
       </section>
+      )}
 
-      <section>
-        <h2 className="mb-3 text-sm font-black uppercase tracking-tight text-white">
-          {loading ? 'Loading…' : `${pieces.length} piece${pieces.length === 1 ? '' : 's'}`}
+      <section className="grid gap-8">
+        <h2 className="text-sm font-black uppercase tracking-tight text-white">
+          {loading ? 'Loading…' : 'Case studies'}
         </h2>
-        {pieces.length ? (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {pieces.map((piece) => {
-              const src = pieceStill(piece);
-              return (
-                <li key={piece.id} className={`${adminCard} flex flex-col gap-3`}>
-                  <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-white/[0.03]">
-                    {src ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={src} alt="" className="h-full w-full object-cover" />
-                    ) : null}
-                    {piece.stat ? (
-                      <span className="absolute left-2 top-2 rounded-full bg-brand-lime px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-brand-black">
-                        {piece.stat}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div>
-                    <strong className="block text-sm text-white">{piece.title}</strong>
-                    <p className="mt-1 text-xs text-text-muted">{pieceCaption(piece) || 'No client or year'}</p>
-                  </div>
-                  <p className="text-[11px] text-text-muted">{piece.tags.map((tag) => workTagLabel(tag, customTags)).join(' · ')}</p>
-                  <p className="text-xs text-text-muted">{(() => {
-                    const globe = piece.placement?.globe ? 'On the globe' : '';
-                    const link = piece.placement?.portfolio || '';
-                    const parent = allParents.find(p => p.slug === link)?.title;
-                    const assigned = link === 'project' ? 'Own case study' : link ? (parent || 'Unpublished case study') : 'Not assigned';
-                    return [assigned, globe].filter(Boolean).join(' · ');
-                  })()}</p>
-                  <div className="mt-auto flex gap-2">
-                    <button type="button" className={adminBtnGhost} onClick={() => edit(piece)}>
-                      Edit
-                    </button>
-                    <button type="button" className={adminBtnDanger} onClick={() => void remove(piece)}>
-                      Delete
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : loading ? null : (
-          <p className={adminBody}>Nothing in the bank yet. The brief builder stays empty until a piece is added.</p>
-        )}
+        {allParents.map((parent) => {
+          const children = pieces.filter((piece) => piece.placement?.portfolio === parent.slug);
+          return (
+            <div key={parent.slug} className="grid gap-3">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-black text-white">{parent.client}</h3>
+                  <p className="text-xs text-text-muted">{parent.title}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={adminBtnGhost} onClick={() => {
+                    if (parent.editableId) {
+                      const piece = pieces.find((item) => item.id === parent.editableId);
+                      if (piece) edit(piece);
+                      return;
+                    }
+                    editSiteCopy(parent.slug);
+                  }}>
+                    Edit text
+                  </button>
+                  <button type="button" className={adminBtnSecondary} onClick={() => begin({
+                    ...EMPTY,
+                    client: parent.client,
+                    placement: { ...DEFAULT_PLACEMENT, portfolio: parent.slug },
+                  })}>
+                    Add a piece
+                  </button>
+                </div>
+              </div>
+              {children.length ? (
+                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {children.map((piece) => {
+                    const src = pieceStill(piece);
+                    return (
+                      <li key={piece.id} className={`${adminCard} flex flex-col gap-3`}>
+                        <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-white/[0.03]">
+                          {src ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={src} alt="" className="h-full w-full object-cover" />
+                          ) : null}
+                        </div>
+                        <div>
+                          <strong className="block text-sm text-white">{piece.title}</strong>
+                          <p className="mt-1 text-xs text-text-muted">{piece.placement?.description || pieceCaption(piece) || 'No caption yet'}</p>
+                        </div>
+                        <div className="mt-auto flex gap-2">
+                          <button type="button" className={adminBtnGhost} onClick={() => edit(piece)}>Edit</button>
+                          <button type="button" className={adminBtnDanger} onClick={() => void remove(piece)}>Delete</button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className={adminBody}>No pieces on this case study yet.</p>
+              )}
+            </div>
+          );
+        })}
+        {pieces.some((piece) => piece.placement?.portfolio !== 'project' && !allParents.some((parent) => parent.slug === piece.placement?.portfolio)) ? (
+          <div className="grid gap-3">
+            <h3 className="text-base font-black text-white">Not on a case study</h3>
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {pieces.filter((piece) => piece.placement?.portfolio !== 'project' && !allParents.some((parent) => parent.slug === (piece.placement?.portfolio || ''))).map((piece) => {
+                const src = pieceStill(piece);
+                return (
+                  <li key={piece.id} className={`${adminCard} flex flex-col gap-3`}>
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-white/[0.03]">
+                      {src ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={src} alt="" className="h-full w-full object-cover" />
+                      ) : null}
+                    </div>
+                    <div>
+                      <strong className="block text-sm text-white">{piece.title}</strong>
+                      <p className="mt-1 text-xs text-text-muted">{pieceCaption(piece) || 'No client or year'}</p>
+                    </div>
+                    <div className="mt-auto flex gap-2">
+                      <button type="button" className={adminBtnGhost} onClick={() => edit(piece)}>Edit</button>
+                      <button type="button" className={adminBtnDanger} onClick={() => void remove(piece)}>Delete</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
       </section>
     </div>
   );

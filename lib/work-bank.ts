@@ -42,18 +42,24 @@ export function customTagFromLabel(label: string): WorkTagDef | { error: string 
   return { id, label: trimmed };
 }
 
+export type WorkSection = { title: string; text: string };
+
 export type WorkPlacement = {
   globe: boolean;
   /** Empty for bank only, "project" for its own page, or the slug of a parent project. */
   portfolio: string;
   format: 'landscape' | 'portrait';
   category: 'Design' | 'Film' | 'Animation';
+  /** Opening paragraph on a case study, or the caption under a piece. */
   description: string;
+  /** “Our involvement” on a case study page. */
+  role: string;
+  sections: WorkSection[];
   order: number;
 };
 
 export const DEFAULT_PLACEMENT: WorkPlacement = {
-  globe: false, portfolio: '', format: 'landscape', category: 'Design', description: '', order: 0,
+  globe: false, portfolio: '', format: 'landscape', category: 'Design', description: '', role: '', sections: [], order: 0,
 };
 
 export type WorkPiece = {
@@ -205,6 +211,45 @@ function isStudioStill(url: string): boolean {
   return url.startsWith('/') && !url.startsWith('//') && !url.includes('..');
 }
 
+function normalizeSections(raw: unknown): WorkSection[] | { error: string } {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > 6) return { error: 'A case study can have up to six text sections.' };
+  const sections: WorkSection[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return { error: 'Check the case study sections.' };
+    const row = item as { title?: unknown; text?: unknown };
+    const title = typeof row.title === 'string' ? row.title.replace(/\s+/g, ' ').trim() : '';
+    const text = typeof row.text === 'string' ? row.text.trim() : '';
+    if (!title && !text) continue;
+    if (!title || title.length > 80 || text.length > 1200) return { error: 'Each section needs a short heading and text under 1,200 characters.' };
+    sections.push({ title, text });
+  }
+  return sections;
+}
+
+export type CaseCopy = {
+  title: string;
+  introduction: string;
+  role: string;
+  sections: WorkSection[];
+};
+
+export function normalizeCaseCopies(raw: unknown): Record<string, CaseCopy> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const copies: Record<string, CaseCopy> = {};
+  for (const [slug, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80 || !value || typeof value !== 'object') continue;
+    const row = value as Record<string, unknown>;
+    const title = typeof row.title === 'string' ? row.title.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+    const introduction = typeof row.introduction === 'string' ? row.introduction.trim().slice(0, 2000) : '';
+    const role = typeof row.role === 'string' ? row.role.replace(/\s+/g, ' ').trim().slice(0, 600) : '';
+    const sections = normalizeSections(row.sections);
+    if (!Array.isArray(sections)) continue;
+    copies[slug] = { title, introduction, role, sections };
+  }
+  return copies;
+}
+
 function isBlobUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -249,8 +294,12 @@ export function parseWorkInput(raw: unknown): WorkInput | { error: string } {
         typeof p.order !== 'number' || !Number.isInteger(p.order) || p.order < 0 || p.order > 9999) {
       return { error: 'Check the website placement, format, description and display order.' };
     }
+    const role = typeof p.role === 'string' ? p.role.replace(/\s+/g, ' ').trim() : '';
+    if (role.length > 600) return { error: 'Keep “Our involvement” under 600 characters.' };
+    const sections = normalizeSections(p.sections);
+    if (!Array.isArray(sections)) return sections;
     input.placement = { globe: p.globe, portfolio: p.portfolio, format: p.format,
-      category: p.category, description: p.description.trim(), order: p.order };
+      category: p.category, description: p.description.trim(), role, sections, order: p.order };
   }
   return input;
 }

@@ -3,7 +3,7 @@ import 'server-only';
 import { customAlphabet } from 'nanoid';
 import { getKv } from './kv';
 import { validPortfolioParent, isCatalogPieceId, isSelectedWorkId, missingCatalogPieces } from './published-portfolio';
-import { isWorkTag, normalizeSelectedIds, type WorkInput, type WorkPiece, type WorkTagDef, customTagFromLabel, isBuiltinTag } from './work-bank';
+import { isWorkTag, normalizeCaseCopies, normalizeSelectedIds, type CaseCopy, type WorkInput, type WorkPiece, type WorkTagDef, customTagFromLabel, isBuiltinTag } from './work-bank';
 
 const KEY = 'work-bank:pieces';
 const REVISION = 'work-bank:revision';
@@ -11,6 +11,7 @@ const HIDDEN = 'work-bank:hidden-globe';
 const DISMISSED = 'work-bank:catalog-dismissed';
 const TAGS = 'work-bank:tags';
 const SELECTED = 'work-bank:selected';
+const COPIES = 'work-bank:case-copy';
 const newId = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 12);
 
 function records(raw: unknown): WorkPiece[] {
@@ -37,7 +38,7 @@ function tagRecords(raw: unknown): WorkTagDef[] {
 }
 
 export async function readWorkBank() {
-  const [raw, hidden, dismissed, tagRaw, selectedRaw] = await getKv().pipeline().get(KEY).smembers(HIDDEN).smembers(DISMISSED).get(TAGS).get(SELECTED).exec<[unknown, string[] | null, string[] | null, unknown, unknown]>();
+  const [raw, hidden, dismissed, tagRaw, selectedRaw, copyRaw] = await getKv().pipeline().get(KEY).smembers(HIDDEN).smembers(DISMISSED).get(TAGS).get(SELECTED).get(COPIES).exec<[unknown, string[] | null, string[] | null, unknown, unknown, unknown]>();
   const hiddenList = hidden ?? [];
   const dismissedList = dismissed ?? [];
   let pieces = records(raw);
@@ -53,6 +54,7 @@ export async function readWorkBank() {
     dismissed: dismissedList,
     tags: tagRecords(tagRaw),
     selected: normalizeSelectedIds(selectedRaw).filter((id) => isSelectedWorkId(id, pieces)),
+    copies: normalizeCaseCopies(copyRaw),
   };
 }
 
@@ -61,6 +63,15 @@ export async function saveSelectedWork(raw: unknown): Promise<string[]> {
   const selected = normalizeSelectedIds(raw).filter((id) => isSelectedWorkId(id, pieces));
   await getKv().set(SELECTED, selected);
   return selected;
+}
+
+export async function saveCaseCopy(slug: string, raw: unknown): Promise<CaseCopy> {
+  const copy = normalizeCaseCopies({ [slug]: raw })[slug];
+  if (!copy) throw new Error('Add a headline or some page text.');
+  const copies = normalizeCaseCopies(await getKv().get(COPIES));
+  copies[slug] = copy;
+  await getKv().set(COPIES, copies);
+  return copy;
 }
 
 export async function addWorkTag(label: string): Promise<WorkTagDef | { error: string }> {

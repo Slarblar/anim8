@@ -1,7 +1,7 @@
 'use client';
 
 import { projects } from '@/lib/studio-content';
-import { isCatalogPieceId, projectSlug } from '@/lib/published-portfolio';
+import { projectSlug } from '@/lib/published-portfolio';
 import { put } from '@vercel/blob/client';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -240,9 +240,10 @@ export function AdminWorkBank() {
     setDraft(current => ({ ...current, placement: { ...current.placement, ...update } }));
   }
 
-  const parents = [...projects.map(p => ({ slug: p.slug, title: p.client + ' / ' + p.title })),
-    ...pieces.filter(p => p.id !== draft.id && p.placement?.portfolio === 'project')
-      .map(p => ({ slug: projectSlug(p.id), title: p.title }))];
+  const allParents = [...projects.map(p => ({ slug: p.slug, title: p.client + ' / ' + p.title })),
+    ...pieces.filter(p => p.placement?.portfolio === 'project')
+      .map(p => ({ slug: projectSlug(p.id), title: p.client ? p.client + ' / ' + p.title : p.title }))];
+  const parents = allParents.filter(p => p.slug !== projectSlug(draft.id || ''));
   const still = previewUrl || pieceStill(draft);
   const tagChoices: WorkTagDef[] = [
     ...WORK_TAGS,
@@ -257,7 +258,7 @@ export function AdminWorkBank() {
       <div>
         <h1 className={adminSectionTitle}>Work bank</h1>
         <p className={`${adminBody} mt-2 max-w-2xl`}>
-          This list is the portfolio. Add, edit, or delete a piece here and the globe follows. Show on the globe puts it in the 3D portfolio. Homepage Selected work is chosen under Homepage credits.
+          These are the pieces inside a project. Assign each one to a case study. The homepage Selected work row is those case studies, chosen under Homepage credits. Show on the globe puts a piece in the 3D portfolio.
         </p>
       </div>
 
@@ -406,25 +407,27 @@ export function AdminWorkBank() {
                 </button>
               </div>
             </fieldset>
+            <label className={adminLabel}>Case study
+              <span className="mb-1.5 block text-[10px] font-medium normal-case tracking-normal text-text-muted">
+                File this piece under a client project. Choose “This piece is the case study” when the piece is the project page itself.
+              </span>
+              <select className={adminInput} value={draft.placement.portfolio} onChange={e => place({ portfolio: e.target.value })}>
+                <option value="">Not assigned</option>
+                <option value="project">This piece is the case study</option>
+                <optgroup label="Assign to a case study">
+                  {parents.map(p => <option key={p.slug} value={p.slug}>{p.title}</option>)}
+                </optgroup>
+                {draft.placement.portfolio && draft.placement.portfolio !== 'project' &&
+                  !parents.some(p => p.slug === draft.placement.portfolio) &&
+                  <option value={draft.placement.portfolio}>Previously linked project (unpublished)</option>}
+              </select>
+            </label>
             <fieldset className="grid gap-3 border-t border-white/10 pt-3">
               <legend className={adminLabel}>Website publishing</legend>
-              <p className="text-xs text-text-muted">Checking this puts the piece on the globe. A standalone project is its own case study and also joins the globe. Homepage Selected work is chosen under Homepage credits.</p>
+              <p className="text-xs text-text-muted">The globe is separate from the homepage row. A case study can also appear on the globe.</p>
               <label className="flex items-center gap-2 text-sm text-white">
                 <input type="checkbox" className={adminCheckbox} checked={draft.placement.globe}
                   onChange={e => place({ globe: e.target.checked })} /> Show on the globe
-              </label>
-              <p className="text-xs text-text-muted">Use this to put a piece on the globe without making it a project, or to feature a module beside its case study.</p>
-              <label className={adminLabel}>Portfolio placement
-                <select className={adminInput} value={draft.placement.portfolio} onChange={e => place({ portfolio: e.target.value })}>
-                  <option value="">Off the portfolio</option>
-                  <option value="project">Create a standalone project</option>
-                  <optgroup label="Add to a project">
-                    {parents.map(p => <option key={p.slug} value={p.slug}>{p.title}</option>)}
-                  </optgroup>
-                  {draft.placement.portfolio && draft.placement.portfolio !== 'project' &&
-                    !parents.some(p => p.slug === draft.placement.portfolio) &&
-                    <option value={draft.placement.portfolio}>Previously linked project (unpublished)</option>}
-                </select>
               </label>
               {(draft.placement.globe || draft.placement.portfolio) && <>
                 <label className={adminLabel}>Public description
@@ -500,13 +503,11 @@ export function AdminWorkBank() {
                   </div>
                   <p className="text-[11px] text-text-muted">{piece.tags.map((tag) => workTagLabel(tag, customTags)).join(' · ')}</p>
                   <p className="text-xs text-text-muted">{(() => {
-                    const globe = piece.placement?.globe ? 'Globe' : '';
+                    const globe = piece.placement?.globe ? 'On the globe' : '';
                     const link = piece.placement?.portfolio || '';
-                    const parent = parents.find(p => p.slug === link)?.title;
-                    if (link === 'project') return [globe, 'Portfolio project'].filter(Boolean).join(' · ');
-                    if (link && isCatalogPieceId(piece.id)) return [globe || 'Off the globe', parent || 'Case study'].join(' · ');
-                    if (link) return [globe, 'Project module · ' + (parent || 'Unpublished project')].filter(Boolean).join(' · ');
-                    return globe || 'Brief builder only';
+                    const parent = allParents.find(p => p.slug === link)?.title;
+                    const assigned = link === 'project' ? 'Own case study' : link ? (parent || 'Unpublished case study') : 'Not assigned';
+                    return [assigned, globe].filter(Boolean).join(' · ');
                   })()}</p>
                   <div className="mt-auto flex gap-2">
                     <button type="button" className={adminBtnGhost} onClick={() => edit(piece)}>

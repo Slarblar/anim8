@@ -1,5 +1,5 @@
 import { GLOBE_PORTFOLIO_ITEMS, type GlobePortfolioItem } from './globe-portfolio-items'
-import { projects as originals, type Project } from './studio-content'
+import { media, projects as originals, type Project } from './studio-content'
 import { gumletIdFromUrl, pieceStill, SELECTED_WORK_LIMIT, workTagLabel, type WorkPiece, type WorkPlacement, type WorkTag } from './work-bank'
 
 export type PublicPortfolio = { projects: Project[]; globe: GlobePortfolioItem[] }
@@ -126,32 +126,56 @@ export function assemblePortfolio(records: WorkPiece[], hidden: string[], dismis
   return { projects, globe: [...fromBank, ...seeded] }
 }
 
-/** Turns the Homepage credits selection into the six cards on the homepage. */
+/** A piece filed under a case study, or a piece that is a case study itself. */
+export function caseStudySlugForPiece(piece: WorkPiece): string {
+  const portfolio = piece.placement?.portfolio || '';
+  return portfolio === 'project' ? projectSlug(piece.id) : portfolio;
+}
+
+/** Saved homepage ids may be a case-study slug or an older piece id. */
+export function isSelectedWorkId(id: string, records: WorkPiece[]): boolean {
+  if (records.some((piece) => piece.id === id)) return true;
+  if (originals.some((project) => project.slug === id)) return true;
+  return records.some((piece) => piece.placement?.portfolio === 'project' && projectSlug(piece.id) === id);
+}
+
+/** Turns the Homepage credits selection into the six case-study cards. */
 export function selectedWorkProjects(records: WorkPiece[], ids: string[]): Project[] {
+  const projects = assemblePortfolio(records, []).projects;
+  const bySlug = new Map(projects.map((project) => [project.slug, project]));
   const byId = new Map(records.map((piece) => [piece.id, piece]));
   const seen = new Set<string>();
-  return ids.flatMap((id) => {
-    if (seen.has(id)) return [];
-    seen.add(id);
+  const cards: Project[] = [];
+  for (const id of ids) {
     const piece = byId.get(id);
-    if (!piece || !pieceStill(piece)) return [];
-    const placement = piece.placement;
-    const own = placement?.portfolio === 'project';
-    const slug = own ? projectSlug(piece.id) : placement?.portfolio || '';
-    const discipline = piece.tags.map((tag) => workTagLabel(tag)).join(' · ');
-    return [{
-      fromBank: true,
-      slug,
-      title: piece.title,
-      client: piece.client || 'Anim-8',
-      category: placement?.category || 'Design',
-      discipline: discipline || 'Studio work',
-      role: piece.stat || placement?.description || discipline || 'Studio work',
-      introduction: placement?.description || '',
-      image: pieceStill(piece),
-      alt: piece.title,
-    } satisfies Project];
-  }).slice(0, SELECTED_WORK_LIMIT);
+    const project = bySlug.get(id) || (piece ? bySlug.get(caseStudySlugForPiece(piece)) : undefined);
+    if (!project?.slug || !project.image || seen.has(project.slug)) continue;
+    seen.add(project.slug);
+    cards.push(project);
+    if (cards.length === SELECTED_WORK_LIMIT) break;
+  }
+  return cards;
+}
+
+export type CaseStudyChoice = {
+  id: string;
+  title: string;
+  client: string;
+  discipline: string;
+  image: string;
+};
+
+/** Case studies the homepage row can feature. Pieces stay in the work bank. */
+export function caseStudyChoices(records: WorkPiece[]): CaseStudyChoice[] {
+  return assemblePortfolio(records, []).projects
+    .filter((project) => project.slug && project.image)
+    .map((project) => ({
+      id: project.slug,
+      title: project.title,
+      client: project.client,
+      discipline: project.discipline,
+      image: media(project.image),
+    }));
 }
 
 export function validPortfolioParent(target: string, records: WorkPiece[], editing?: string) {

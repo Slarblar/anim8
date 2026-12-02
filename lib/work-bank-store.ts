@@ -2,7 +2,7 @@ import 'server-only';
 
 import { customAlphabet } from 'nanoid';
 import { getKv } from './kv';
-import { validPortfolioParent, isCatalogPieceId, missingCatalogPieces } from './published-portfolio';
+import { validPortfolioParent, isCatalogPieceId, isSelectedWorkId, missingCatalogPieces } from './published-portfolio';
 import { isWorkTag, normalizeSelectedIds, type WorkInput, type WorkPiece, type WorkTagDef, customTagFromLabel, isBuiltinTag } from './work-bank';
 
 const KEY = 'work-bank:pieces';
@@ -47,20 +47,18 @@ export async function readWorkBank() {
       return list;
     });
   }
-  const known = new Set(pieces.map((piece) => piece.id));
   return {
     pieces,
     hidden: hiddenList,
     dismissed: dismissedList,
     tags: tagRecords(tagRaw),
-    selected: normalizeSelectedIds(selectedRaw).filter((id) => known.has(id)),
+    selected: normalizeSelectedIds(selectedRaw).filter((id) => isSelectedWorkId(id, pieces)),
   };
 }
 
 export async function saveSelectedWork(raw: unknown): Promise<string[]> {
   const { pieces } = await readWorkBank();
-  const known = new Set(pieces.map((piece) => piece.id));
-  const selected = normalizeSelectedIds(raw).filter((id) => known.has(id));
+  const selected = normalizeSelectedIds(raw).filter((id) => isSelectedWorkId(id, pieces));
   await getKv().set(SELECTED, selected);
   return selected;
 }

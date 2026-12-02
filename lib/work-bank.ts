@@ -169,7 +169,7 @@ export function gumletIdFromUrl(url: string): string | null {
   }
 }
 
-/** Homepage Selected work shows six pieces, in the order chosen on Homepage credits. */
+/** Homepage Selected work shows six case studies, in the order chosen on Homepage credits. */
 export const SELECTED_WORK_LIMIT = 6;
 
 export function normalizeSelectedIds(raw: unknown): string[] {

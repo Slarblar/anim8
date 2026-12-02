@@ -49,7 +49,7 @@ describe('Work Bank publishing', () => {
     expect(removed.some(card => card.id === 'character-universe')).toBe(false)
     expect(removed).toHaveLength(originalPortfolio.globe.length - 1)
   })
-  it('builds the homepage row from the work bank, in the saved order', () => {
+  it('builds the homepage row from case studies, in the saved order', () => {
     const cards = selectedWorkProjects([
       piece('later', { portfolio: 'sao-house', description: 'Later' }),
       piece('first', { portfolio: 'project' }),
@@ -57,6 +57,13 @@ describe('Work Bank publishing', () => {
     ], ['missing', 'first', 'later', 'first', 'extra', 'nope'])
     expect(cards.map(card => card.slug)).toEqual(['piece-first', 'sao-house'])
     expect(cards[0]).toMatchObject({ fromBank: true, title: 'Work first' })
+    expect(cards[1]).toMatchObject({ title: 'The world before the café.', client: 'Sao House' })
+    expect(cards[1].fromBank).toBeUndefined()
+    const rolled = selectedWorkProjects([
+      piece('a', { portfolio: 'sao-house' }),
+      piece('b', { portfolio: 'sao-house' }),
+    ], ['a', 'b', 'sao-house'])
+    expect(rolled.map(card => card.slug)).toEqual(['sao-house'])
     expect(normalizeSelectedIds(['first', 'first', '../no', 'later', 'third', 'fourth', 'fifth', 'sixth', 'seventh'])).toEqual(['first', 'later', 'third', 'fourth', 'fifth', 'sixth'])
     expect(normalizeSelectedIds('nope')).toEqual([])
     expect(selectedWorkProjects([{ ...piece('blank'), imageUrl: '', gumletUrl: '' }], ['blank'])).toEqual([])

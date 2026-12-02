@@ -3,6 +3,7 @@ import { AdminWorkBank } from '@/components/admin/AdminWorkBank';
 import { AdminCreditLogos } from '@/components/admin/AdminCreditLogos';
 import { AdminSelectedWork } from '@/components/admin/AdminSelectedWork';
 import { getCreditLogos } from '@/lib/credit-logos';
+import { caseStudyChoices, selectedWorkProjects } from '@/lib/published-portfolio';
 import { readWorkBank } from '@/lib/work-bank-store';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export default async function AdminWorkPage({ searchParams }: { searchParams?: {
       {credits ? (
         <>
           <AdminCreditLogos initialLogos={await getCreditLogos()} />
-          {bank ? <AdminSelectedWork pieces={bank.pieces} initialIds={bank.selected} /> : <p className="text-sm text-text-muted">The work bank could not be loaded, so Selected work cannot be chosen right now.</p>}
+          {bank ? <AdminSelectedWork studies={caseStudyChoices(bank.pieces)} initialIds={selectedWorkProjects(bank.pieces, bank.selected).map((project) => project.slug)} /> : <p className="text-sm text-text-muted">The work bank could not be loaded, so Selected work cannot be chosen right now.</p>}
         </>
       ) : <AdminWorkBank />}
     </div>

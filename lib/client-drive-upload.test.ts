@@ -7,6 +7,9 @@ import {
   planFolderUploads,
   requestResumableSession,
   uniqueDatedFolderName,
+  uniqueUploadPaths,
+  uploadByteRanges,
+  UPLOAD_CHUNK_BYTES,
   UploadRejected,
   uploadFileName,
   uploadTimeLeft,
@@ -20,13 +23,14 @@ it('keeps a readable file name and drops path pieces', () => {
   expect(uploadFileName('.')).toBeNull();
 });
 
-it('rejects empty files and files over 40 GB', () => {
+it('rejects empty files and files over 100 GB', () => {
   expect(assertUploadRequest({ name: 'cut.mov', mimeType: 'video/quicktime', size: 12 }).mimeType).toBe('video/quicktime');
   expect(assertUploadRequest({ name: 'notes', mimeType: '', size: 4 }).mimeType).toBe('application/octet-stream');
+  expect(assertUploadRequest({ name: 'reel.MOV', mimeType: '', size: 4 }).mimeType).toBe('video/quicktime');
   expect(assertUploadRequest({ name: 'reel.mov', mimeType: 'video/quicktime', size: MAX_UPLOAD_BYTES }).name).toBe('reel.mov');
   expect(() => assertUploadRequest({ name: 'empty.mov', mimeType: 'video/quicktime', size: 0 })).toThrow(UploadRejected);
   expect(() => assertUploadRequest({ name: 'huge.mov', mimeType: 'video/quicktime', size: MAX_UPLOAD_BYTES + 1 })).toThrow(
-    /40 GB/
+    /100 GB/
   );
 });
 
@@ -53,10 +57,16 @@ it('plans a folder tree and dates the uploaded folder', () => {
     },
   ]);
   const stamp = datedFolderName('Shoot', new Date('2026-12-01T18:00:00Z'), 'America/Denver');
-  expect(stamp).toBe('Shoot 2026-12-01');
-  expect(uniqueDatedFolderName(stamp, ['Shoot 2026-12-01'])).toBe('Shoot 2026-12-01 2');
+  expect(stamp).toBe('Shoot 2026/12/01');
+  expect(datedFolderName('  ', new Date('2026-12-01T18:00:00Z'), 'America/Denver')).toBe('2026/12/01');
+  expect(uniqueDatedFolderName(stamp, ['Shoot 2026/12/01'])).toBe('Shoot 2026/12/01 2');
   expect(formatUploadDuration(75_000)).toBe('1m 15s');
   expect(uploadTimeLeft(10_000, 25, 100)).toBe('30s');
+  expect(uniqueUploadPaths(['clip.mov', 'clip.mov', 'Clip.MOV'])).toEqual(['clip.mov', 'clip 2.mov', 'Clip 3.MOV']);
+  expect(uploadByteRanges(UPLOAD_CHUNK_BYTES + 10)).toEqual([
+    { start: 0, end: UPLOAD_CHUNK_BYTES - 1 },
+    { start: UPLOAD_CHUNK_BYTES, end: UPLOAD_CHUNK_BYTES + 9 },
+  ]);
 });
 
 it('returns the Drive upload URL for the connected folder', async () => {

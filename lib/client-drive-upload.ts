@@ -1,6 +1,6 @@
 /** Footage and other client files. The bytes go browser → Drive, not through this server. */
-export const MAX_UPLOAD_BYTES = 40 * 1024 * 1024 * 1024;
-export const MAX_UPLOAD_SIZE_MESSAGE = 'Files need to be 40 GB or smaller.';
+export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024 * 1024;
+export const MAX_UPLOAD_SIZE_MESSAGE = 'Files need to be 100 GB or smaller.';
 export const MAX_UPLOAD_BATCH = 500;
 
 const IGNORED_UPLOAD_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
@@ -25,7 +25,7 @@ export function uploadFolderLabel(raw: string): string | null {
   return cleaned;
 }
 
-/** Calendar day the studio will see on the folder, YYYY-MM-DD. */
+/** Calendar day the studio will see on the folder, yyyy/mm/dd. */
 export function uploadDateStamp(date: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
@@ -34,13 +34,15 @@ export function uploadDateStamp(date: Date, timeZone: string): string {
     day: '2-digit',
   }).formatToParts(date);
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
-  const stamp = `${get('year')}-${get('month')}-${get('day')}`;
-  return /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? stamp : 'undated';
+  const stamp = `${get('year')}/${get('month')}/${get('day')}`;
+  return /^\d{4}\/\d{2}\/\d{2}$/.test(stamp) ? stamp : 'undated';
 }
 
-/** "Shoot" on Dec 1 → "Shoot 2026-12-01", so new footage is obvious in Drive. */
+/** A chosen name keeps the date at the end. A blank name is just that date. */
 export function datedFolderName(folderName: string, date: Date, timeZone: string): string {
-  return `${uploadFolderLabel(folderName) ?? 'Footage'} ${uploadDateStamp(date, timeZone)}`;
+  const stamp = uploadDateStamp(date, timeZone);
+  const label = uploadFolderLabel(folderName);
+  return label ? `${label} ${stamp}` : stamp;
 }
 
 export function uniqueDatedFolderName(base: string, taken: Iterable<string>): string {
@@ -113,9 +115,62 @@ export function uploadTimeLeft(elapsedMs: number, loaded: number, total: number)
   return formatUploadDuration(remaining);
 }
 
-export function uploadMimeType(raw: string): string {
+const MIME_BY_EXTENSION: Record<string, string> = {
+  mov: 'video/quicktime',
+  qt: 'video/quicktime',
+  mp4: 'video/mp4',
+  m4v: 'video/x-m4v',
+  hevc: 'video/quicktime',
+  webm: 'video/webm',
+  heic: 'image/heic',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+};
+
+/** Phones often leave the type blank. The extension still tells Drive it is video. */
+export function uploadMimeType(raw: string, fileName = ''): string {
   const mime = raw.trim().toLowerCase();
-  return /^[\w.+-]+\/[\w.+-]+$/.test(mime) ? mime : 'application/octet-stream';
+  if (/^[\w.+-]+\/[\w.+-]+$/.test(mime) && mime !== 'application/octet-stream') return mime;
+  const ext = fileName.split(/[/\\]/).pop()?.split('.').pop()?.toLowerCase() ?? '';
+  return MIME_BY_EXTENSION[ext] ?? 'application/octet-stream';
+}
+
+/** 8 MB slices. Drive only resumes on multiples of 256 KB, and a phone can keep one slice in memory. */
+export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
+
+/** Inclusive byte ranges. One range means the file can go in a single request. */
+export function uploadByteRanges(size: number, chunkBytes = UPLOAD_CHUNK_BYTES): Array<{ start: number; end: number }> {
+  if (!Number.isFinite(size) || size <= 0) return [];
+  const chunk = Math.max(256 * 1024, chunkBytes);
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (let start = 0; start < size; start += chunk) {
+    ranges.push({ start, end: Math.min(size, start + chunk) - 1 });
+  }
+  return ranges;
+}
+
+/**
+ * iPhone camera-roll picks often reuse a name. Every file still uploads,
+ * as "clip.mov" then "clip 2.mov".
+ */
+export function uniqueUploadPaths(paths: string[]): string[] {
+  const used = new Set<string>();
+  return paths.map((raw) => {
+    const parts = raw.split(/[/\\]/);
+    const file = parts.pop() ?? 'file';
+    const prefix = parts.length ? `${parts.join('/')}/` : '';
+    const name = uploadFileName(file) ?? 'file';
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : '';
+    let candidate = `${prefix}${name}`;
+    for (let copy = 2; used.has(candidate.toLowerCase()); copy += 1) {
+      candidate = `${prefix}${stem} ${copy}${ext}`;
+    }
+    used.add(candidate.toLowerCase());
+    return candidate;
+  });
 }
 
 export function assertUploadRequest(input: {
@@ -128,7 +183,7 @@ export function assertUploadRequest(input: {
   const size = typeof input.size === 'number' ? input.size : Number.NaN;
   if (!Number.isFinite(size) || size <= 0) throw new UploadRejected('That file is empty.');
   if (size > MAX_UPLOAD_BYTES) throw new UploadRejected(MAX_UPLOAD_SIZE_MESSAGE);
-  const mimeType = uploadMimeType(typeof input.mimeType === 'string' ? input.mimeType : '');
+  const mimeType = uploadMimeType(typeof input.mimeType === 'string' ? input.mimeType : '', name);
   return { name, mimeType, size };
 }
 

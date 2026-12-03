@@ -143,7 +143,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   try {
     if (body.action === 'prepare') {
       await assertWritableTarget(target.parentId, target.sharedDrive);
-      const label = uploadFolderLabel(typeof body.folderName === 'string' ? body.folderName : '') ?? 'Footage';
+      const label = uploadFolderLabel(typeof body.folderName === 'string' ? body.folderName : '') ?? '';
       const directories = Array.isArray(body.directories) ? body.directories : [];
       const normalized = directories.map((entry) => (typeof entry === 'string' ? normalizeUploadDirectory(entry) : null));
       if (normalized.some((entry) => entry == null) || normalized.length > 200) {

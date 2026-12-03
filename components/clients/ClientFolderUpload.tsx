@@ -8,9 +8,17 @@ import {
   MAX_UPLOAD_SIZE_MESSAGE,
   formatUploadDuration,
   planFolderUploads,
+  UPLOAD_CHUNK_BYTES,
+  uploadByteRanges,
+  uploadDateStamp,
+  uploadFolderLabel,
+  uploadMimeType,
+  uniqueUploadPaths,
   uploadTimeLeft,
   type PlannedUpload,
 } from '@/lib/client-drive-upload';
+
+const FOLDER_DATE_ZONE = 'America/Denver';
 
 type LocalFile = { file: File; relativePath: string };
 
@@ -21,6 +29,7 @@ type Screen = {
   total: number;
   fileIndex: number;
   fileCount: number;
+  fileLabel?: string;
   error?: string;
   cancelled?: boolean;
 };
@@ -77,26 +86,34 @@ function isAbortError(err: unknown) {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
-function putFile(
+function formatUploadSize(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes >= 1024 * 1024) return `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
+  if (bytes >= 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${bytes} B`;
+}
+
+function putBody(
   url: string,
-  file: File,
+  body: Blob,
   mimeType: string,
   signal: AbortSignal,
-  onProgress: (loaded: number) => void
+  onProgress: (loaded: number) => void,
+  contentRange?: string
 ) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<{ status: number; range: string | null }>((resolve, reject) => {
     if (signal.aborted) {
       reject(abortError());
       return;
     }
     const xhr = new XMLHttpRequest();
     let settled = false;
-    const finish = (error?: Error) => {
+    const finish = (error?: Error, result?: { status: number; range: string | null }) => {
       if (settled) return;
       settled = true;
       signal.removeEventListener('abort', onAbort);
       if (error) reject(error);
-      else resolve();
+      else resolve(result!);
     };
     const onAbort = () => {
       xhr.abort();
@@ -104,18 +121,112 @@ function putFile(
     };
     signal.addEventListener('abort', onAbort);
     xhr.open('PUT', url);
-    xhr.setRequestHeader('Content-Type', mimeType);
+    if (mimeType) xhr.setRequestHeader('Content-Type', mimeType);
+    if (contentRange) xhr.setRequestHeader('Content-Range', contentRange);
     xhr.upload.onprogress = (event) => {
       if (!signal.aborted && event.lengthComputable) onProgress(event.loaded);
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) finish();
-      else finish(new Error('Could not upload that file.'));
+      const status = xhr.status;
+      if ((status >= 200 && status < 300) || status === 308) {
+        finish(undefined, { status, range: xhr.getResponseHeader('Range') });
+      } else finish(new Error('Could not upload that file.'));
     };
     xhr.onerror = () => finish(signal.aborted ? abortError() : new Error('Could not upload that file.'));
     xhr.onabort = () => finish(abortError());
-    xhr.send(file);
+    xhr.send(body);
   });
+}
+
+function resumeOffset(range: string | null, fallback: number): number {
+  const match = range?.match(/(\d+)-(\d+)/);
+  if (!match) return fallback;
+  const end = Number(match[2]);
+  return Number.isFinite(end) ? end + 1 : fallback;
+}
+
+function waitForRetry(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(resolve, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(abortError());
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function putFile(
+  url: string,
+  file: File,
+  mimeType: string,
+  signal: AbortSignal,
+  onProgress: (loaded: number) => void
+) {
+  const ranges = uploadByteRanges(file.size);
+  if (ranges.length <= 1) {
+    return putBody(url, file, mimeType, signal, onProgress).then((result) => {
+      if (result.status >= 200 && result.status < 300) {
+        onProgress(file.size);
+        return;
+      }
+      throw new Error('Could not upload that file.');
+    });
+  }
+
+  let reported = 0;
+  const report = (loaded: number) => {
+    reported = Math.max(reported, loaded);
+    onProgress(reported);
+  };
+
+  const sendFrom = async (offset: number) => {
+    const end = Math.min(file.size, offset + UPLOAD_CHUNK_BYTES);
+    const result = await putBody(
+      url,
+      file.slice(offset, end),
+      mimeType,
+      signal,
+      (loaded) => report(offset + loaded),
+      `bytes ${offset}-${end - 1}/${file.size}`
+    );
+    if (result.status >= 200 && result.status < 300) return file.size;
+    if (result.status === 308) return end;
+    throw new Error('Could not upload that file.');
+  };
+
+  return (async () => {
+    let offset = 0;
+    let retries = 0;
+    while (offset < file.size) {
+      if (signal.aborted) throw abortError();
+      try {
+        offset = await sendFrom(offset);
+        retries = 0;
+        report(offset);
+      } catch (err) {
+        if (signal.aborted || isAbortError(err)) throw err;
+        retries += 1;
+        if (retries >= 4) throw err instanceof Error ? err : new Error('Could not upload that file.');
+        await waitForRetry(500 * retries, signal);
+        try {
+          const probe = await putBody(url, new Blob([]), '', signal, () => {}, `bytes */${file.size}`);
+          if (probe.status >= 200 && probe.status < 300) {
+            report(file.size);
+            return;
+          }
+          offset = resumeOffset(probe.range, offset);
+        } catch (probeError) {
+          if (signal.aborted || isAbortError(probeError)) throw probeError;
+        }
+      }
+    }
+    report(file.size);
+  })();
 }
 
 export function ClientFolderUpload({
@@ -135,12 +246,21 @@ export function ClientFolderUpload({
   const [screen, setScreen] = useState<Screen | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [finished, setFinished] = useState<string[]>([]);
+  const [folderLabel, setFolderLabel] = useState('');
+  const [ios, setIos] = useState(false);
+  const [queued, setQueued] = useState<LocalFile[]>([]);
 
   useEffect(() => {
-    const input = folderRef.current;
-    if (!input) return;
-    input.setAttribute('webkitdirectory', '');
-    input.setAttribute('directory', '');
+    const phone =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    setIos(phone);
+    const folder = folderRef.current;
+    if (folder) {
+      folder.setAttribute('webkitdirectory', '');
+      folder.setAttribute('directory', '');
+    }
+    if (phone) filesRef.current?.setAttribute('accept', 'video/*,image/*,.mov,.mp4,.m4v,.heic');
   }, []);
 
   const ticking = Boolean(screen && !screen.error && !screen.cancelled);
@@ -161,6 +281,39 @@ export function ClientFolderUpload({
     return () => window.clearInterval(timer);
   }, [ticking]);
 
+  useEffect(() => {
+    if (!ticking || !('wakeLock' in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let stopped = false;
+    const acquire = () => {
+      void navigator.wakeLock
+        .request('screen')
+        .then((next) => {
+          if (stopped) void next.release();
+          else lock = next;
+        })
+        .catch(() => undefined);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') acquire();
+    };
+    acquire();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      void lock?.release();
+    };
+  }, [ticking]);
+
+  function queueFiles(picked: LocalFile[]) {
+    setQueued((current) => {
+      const next = [...current, ...picked];
+      const paths = uniqueUploadPaths(next.map((item) => item.relativePath));
+      return next.map((item, index) => ({ file: item.file, relativePath: paths[index]! }));
+    });
+  }
+
   async function uploadPlan(
     plan: PlannedUpload,
     files: LocalFile[],
@@ -173,6 +326,7 @@ export function ClientFolderUpload({
       const file = byPath.get(item.relativePath);
       return file ? [{ ...item, file }] : [];
     });
+    byPath.clear();
     const prepare = await fetch(`/api/clients/${slug}/uploads`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -189,8 +343,12 @@ export function ClientFolderUpload({
     for (let index = 0; index < chosen.length; index += 1) {
       if (signal.aborted) throw abortError();
       const item = chosen[index]!;
-      patchScreen(run, (current) => ({ ...current, fileIndex: fileOffset + index + 1 }));
-      const mimeType = item.file.type || 'application/octet-stream';
+      patchScreen(run, (current) => ({
+        ...current,
+        fileIndex: fileOffset + index + 1,
+        fileLabel: item.name,
+      }));
+      const mimeType = uploadMimeType(item.file.type, item.name);
       const res = await fetch(`/api/clients/${slug}/uploads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -217,16 +375,18 @@ export function ClientFolderUpload({
       if (remainder > 0) {
         patchScreen(run, (current) => ({ ...current, loaded: current.loaded + remainder }));
       }
+      const slot = files.findIndex((entry) => entry.file === item.file);
+      if (slot >= 0) files[slot] = { ...files[slot]!, file: new File([], item.name) };
+      chosen[index] = { ...item, file: new File([], item.name) };
     }
     return prepared.folderName;
   }
 
-  async function start(incoming: LocalFile[]) {
+  async function start(incoming: LocalFile[], fromQueue = false) {
     if (activeRef.current || (screen && !screen.error && !screen.cancelled)) return;
     activeRef.current = true;
     const run = runRef.current + 1;
     runRef.current = run;
-    const files = incoming.filter((item) => item.file.size > 0 && item.file.size <= MAX_UPLOAD_BYTES);
     const oversized = incoming.find((item) => item.file.size > MAX_UPLOAD_BYTES);
     if (oversized) {
       setScreen({
@@ -241,7 +401,27 @@ export function ClientFolderUpload({
       activeRef.current = false;
       return;
     }
-    const plans = planFolderUploads(files.map((item) => item.relativePath));
+    const empty = incoming.find((item) => item.file.size <= 0);
+    if (empty) {
+      setScreen({
+        folderName: empty.file.name || 'Video',
+        startedAt: Date.now(),
+        loaded: 0,
+        total: 0,
+        fileIndex: 0,
+        fileCount: 0,
+        error: 'Download that video in Photos first, then add it again.',
+      });
+      activeRef.current = false;
+      return;
+    }
+    const paths = uniqueUploadPaths(incoming.map((item) => item.relativePath));
+    const files = incoming.map((item, index) => ({ file: item.file, relativePath: paths[index]! }));
+    const named = uploadFolderLabel(folderLabel);
+    const plans = planFolderUploads(files.map((item) => item.relativePath)).map((plan) => ({
+      ...plan,
+      root: named ?? '',
+    }));
     const count = plans.reduce((sum, plan) => sum + plan.files.length, 0);
     if (!count) {
       setScreen({
@@ -258,7 +438,7 @@ export function ClientFolderUpload({
     }
     if (count > MAX_UPLOAD_BATCH) {
       setScreen({
-        folderName: plans[0]?.root ?? 'Folder',
+        folderName: named || uploadDateStamp(new Date(), FOLDER_DATE_ZONE),
         startedAt: Date.now(),
         loaded: 0,
         total: 0,
@@ -275,9 +455,13 @@ export function ClientFolderUpload({
       (sum, plan) => sum + plan.files.reduce((inner, item) => inner + (sizeByPath.get(item.relativePath) ?? 0), 0),
       0
     );
+    incoming.forEach((item) => {
+      item.file = new File([], 'released');
+    });
+    if (fromQueue) setQueued([]);
     setFinished([]);
     setScreen({
-      folderName: plans[0]?.root ?? 'Footage',
+      folderName: named || uploadDateStamp(new Date(), FOLDER_DATE_ZONE),
       startedAt: Date.now(),
       loaded: 0,
       total,
@@ -319,6 +503,8 @@ export function ClientFolderUpload({
   const elapsed = screen ? formatUploadDuration(now - screen.startedAt) : '';
   const remaining = ticking ? uploadTimeLeft(now - screen!.startedAt, screen!.loaded, screen!.total) : null;
   const percent = screen && screen.total > 0 ? Math.min(100, Math.round((screen.loaded / screen.total) * 100)) : 0;
+  const namedFolder = uploadFolderLabel(folderLabel);
+  const dateSuffix = uploadDateStamp(new Date(), FOLDER_DATE_ZONE);
 
   return (
     <div
@@ -326,13 +512,18 @@ export function ClientFolderUpload({
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
-        void filesFromDrop(event.dataTransfer).then((files) => start(files));
+        void filesFromDrop(event.dataTransfer).then((files) => {
+          if (ios) queueFiles(files);
+          else void start(files);
+        });
       }}
     >
       <p>
-        {sharedDrive
-          ? 'Upload files or a folder. They land in your shared drive with today’s date.'
-          : 'Upload files or a folder. They land in your folder with today’s date.'}
+        {ios
+          ? 'Add videos from your camera roll. Select several at once, then add more if you need to. They upload one at a time in full quality.'
+          : sharedDrive
+            ? 'Upload files or a folder. They land in your shared drive with today’s date.'
+            : 'Upload files or a folder. They land in your folder with today’s date.'}
       </p>
       <div className="room-upload-actions">
         <button
@@ -342,33 +533,74 @@ export function ClientFolderUpload({
           onClick={() => filesRef.current?.click()}
         >
           <FiUpload aria-hidden />
-          Upload files
+          {ios ? 'Add videos' : 'Upload files'}
         </button>
-        <button
-          type="button"
-          className="room-upload-btn room-upload-btn-folder"
-          disabled={ticking}
-          onClick={() => folderRef.current?.click()}
-        >
-          <FiFolder aria-hidden />
-          Upload folder
-        </button>
+        {ios ? null : (
+          <button
+            type="button"
+            className="room-upload-btn room-upload-btn-folder"
+            disabled={ticking}
+            onClick={() => folderRef.current?.click()}
+          >
+            <FiFolder aria-hidden />
+            Upload folder
+          </button>
+        )}
         <a href={folderUrl} target="_blank" rel="noopener noreferrer">
           {sharedDrive ? 'Open shared drive' : 'Open folder'}
         </a>
       </div>
+      <label className="room-upload-name">
+        <span>Folder name</span>
+        <input
+          type="text"
+          value={folderLabel}
+          maxLength={120}
+          disabled={ticking}
+          placeholder={dateSuffix}
+          aria-describedby="room-upload-name-hint"
+          onChange={(event) => setFolderLabel(event.target.value)}
+        />
+        <small id="room-upload-name-hint">
+          {namedFolder ? `Saved as ${namedFolder} ${dateSuffix}` : `Saved as ${dateSuffix}`}
+        </small>
+      </label>
+      {ios && queued.length > 0 ? (
+        <div className="room-upload-queue">
+          <ul aria-label="Videos to upload">
+            {queued.map((item, index) => (
+              <li key={`${item.relativePath}-${index}`}>
+                <span>{item.relativePath.split(/[/\\]/).pop()}</span>
+                <span>{formatUploadSize(item.file.size)}</span>
+                <button
+                  type="button"
+                  className="room-upload-remove"
+                  disabled={ticking}
+                  onClick={() => setQueued((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="room-upload-btn" disabled={ticking} onClick={() => void start(queued, true)}>
+            Upload {queued.length === 1 ? '1 file' : `${queued.length} files`}
+          </button>
+        </div>
+      ) : null}
       <input
         ref={filesRef}
         className="sr-only"
         type="file"
         multiple
-        aria-label="Upload files"
+        aria-label={ios ? 'Add videos' : 'Upload files'}
         onChange={(event) => {
           const picked = Array.from(event.target.files ?? []).map((file) =>
             withRelativePath(file, file.name)
           );
           event.target.value = '';
-          void start(picked);
+          if (ios) queueFiles(picked);
+          else void start(picked);
         }}
       />
       <input
@@ -421,6 +653,7 @@ export function ClientFolderUpload({
               </p>
               <p className="room-upload-count">
                 {screen.fileIndex} of {screen.fileCount} {screen.fileCount === 1 ? 'file' : 'files'}
+                {screen.fileLabel ? ` · ${screen.fileLabel}` : ''}
               </p>
               <button type="button" className="room-upload-btn room-upload-btn-folder" onClick={cancelUpload}>
                 Cancel

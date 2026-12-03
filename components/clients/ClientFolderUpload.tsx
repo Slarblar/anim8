@@ -245,8 +245,10 @@ export function ClientFolderUpload({
   const abortRef = useRef<AbortController | null>(null);
   const [screen, setScreen] = useState<Screen | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [finished, setFinished] = useState<string[]>([]);
-  const [folderLabel, setFolderLabel] = useState('');
+  const [finished, setFinished] = useState<Array<{ batchId: string; name: string }>>([]);
+  const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
+  const [nameNote, setNameNote] = useState('');
+  const [savingName, setSavingName] = useState('');
   const [ios, setIos] = useState(false);
   const [queued, setQueued] = useState<LocalFile[]>([]);
 
@@ -379,7 +381,7 @@ export function ClientFolderUpload({
       if (slot >= 0) files[slot] = { ...files[slot]!, file: new File([], item.name) };
       chosen[index] = { ...item, file: new File([], item.name) };
     }
-    return prepared.folderName;
+    return { batchId: prepared.batchId, name: prepared.folderName };
   }
 
   async function start(incoming: LocalFile[], fromQueue = false) {
@@ -417,10 +419,9 @@ export function ClientFolderUpload({
     }
     const paths = uniqueUploadPaths(incoming.map((item) => item.relativePath));
     const files = incoming.map((item, index) => ({ file: item.file, relativePath: paths[index]! }));
-    const named = uploadFolderLabel(folderLabel);
     const plans = planFolderUploads(files.map((item) => item.relativePath)).map((plan) => ({
       ...plan,
-      root: named ?? '',
+      root: '',
     }));
     const count = plans.reduce((sum, plan) => sum + plan.files.length, 0);
     if (!count) {
@@ -438,7 +439,7 @@ export function ClientFolderUpload({
     }
     if (count > MAX_UPLOAD_BATCH) {
       setScreen({
-        folderName: named || uploadDateStamp(new Date(), FOLDER_DATE_ZONE),
+        folderName: uploadDateStamp(new Date(), FOLDER_DATE_ZONE),
         startedAt: Date.now(),
         loaded: 0,
         total: 0,
@@ -461,7 +462,7 @@ export function ClientFolderUpload({
     if (fromQueue) setQueued([]);
     setFinished([]);
     setScreen({
-      folderName: named || uploadDateStamp(new Date(), FOLDER_DATE_ZONE),
+      folderName: uploadDateStamp(new Date(), FOLDER_DATE_ZONE),
       startedAt: Date.now(),
       loaded: 0,
       total,
@@ -473,15 +474,17 @@ export function ClientFolderUpload({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const names: string[] = [];
+      const uploaded: Array<{ batchId: string; name: string }> = [];
       let fileOffset = 0;
       for (const plan of plans) {
         if (controller.signal.aborted) throw abortError();
-        names.push(await uploadPlan(plan, files, fileOffset, run, controller.signal));
+        uploaded.push(await uploadPlan(plan, files, fileOffset, run, controller.signal));
         fileOffset += plan.files.length;
       }
       if (runRef.current !== run || controller.signal.aborted) return;
-      setFinished(names);
+      setNameDrafts({});
+      setNameNote('');
+      setFinished(uploaded);
       setScreen(null);
     } catch (err) {
       if (runRef.current !== run) return;
@@ -500,10 +503,35 @@ export function ClientFolderUpload({
     }
   }
 
+  async function saveFolderName(batchId: string) {
+    const label = uploadFolderLabel(nameDrafts[batchId] ?? '');
+    if (!label || savingName) return;
+    setSavingName(batchId);
+    setNameNote('');
+    try {
+      const res = await fetch(`/api/clients/${slug}/uploads`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rename', batchId, folderName: label }),
+      });
+      const data = (await res.json()) as { folderName?: string; error?: string };
+      if (!res.ok || !data.folderName) {
+        setNameNote(data.error || 'Could not name that folder.');
+        return;
+      }
+      const folderName = data.folderName;
+      setFinished((current) => current.map((item) => (item.batchId === batchId ? { ...item, name: folderName } : item)));
+      setNameDrafts((current) => ({ ...current, [batchId]: '' }));
+    } catch {
+      setNameNote('Could not name that folder.');
+    } finally {
+      setSavingName('');
+    }
+  }
+
   const elapsed = screen ? formatUploadDuration(now - screen.startedAt) : '';
   const remaining = ticking ? uploadTimeLeft(now - screen!.startedAt, screen!.loaded, screen!.total) : null;
   const percent = screen && screen.total > 0 ? Math.min(100, Math.round((screen.loaded / screen.total) * 100)) : 0;
-  const namedFolder = uploadFolderLabel(folderLabel);
   const dateSuffix = uploadDateStamp(new Date(), FOLDER_DATE_ZONE);
 
   return (
@@ -519,11 +547,9 @@ export function ClientFolderUpload({
       }}
     >
       <p>
-        {ios
-          ? 'Add videos from your camera roll. Select several at once, then add more if you need to. They upload one at a time in full quality.'
-          : sharedDrive
-            ? 'Upload files or a folder. They land in your shared drive with today’s date.'
-            : 'Upload files or a folder. They land in your folder with today’s date.'}
+        {sharedDrive
+          ? 'Upload files or a folder to your shared drive. They are placed in a folder with today’s date.'
+          : 'Upload files or a folder to your drive. They are placed in a folder with today’s date.'}
       </p>
       <div className="room-upload-actions">
         <button
@@ -533,7 +559,7 @@ export function ClientFolderUpload({
           onClick={() => filesRef.current?.click()}
         >
           <FiUpload aria-hidden />
-          {ios ? 'Add videos' : 'Upload files'}
+          Upload files
         </button>
         {ios ? null : (
           <button
@@ -550,24 +576,9 @@ export function ClientFolderUpload({
           {sharedDrive ? 'Open shared drive' : 'Open folder'}
         </a>
       </div>
-      <label className="room-upload-name">
-        <span>Folder name</span>
-        <input
-          type="text"
-          value={folderLabel}
-          maxLength={120}
-          disabled={ticking}
-          placeholder={dateSuffix}
-          aria-describedby="room-upload-name-hint"
-          onChange={(event) => setFolderLabel(event.target.value)}
-        />
-        <small id="room-upload-name-hint">
-          {namedFolder ? `Saved as ${namedFolder} ${dateSuffix}` : `Saved as ${dateSuffix}`}
-        </small>
-      </label>
       {ios && queued.length > 0 ? (
         <div className="room-upload-queue">
-          <ul aria-label="Videos to upload">
+          <ul aria-label="Files to upload">
             {queued.map((item, index) => (
               <li key={`${item.relativePath}-${index}`}>
                 <span>{item.relativePath.split(/[/\\]/).pop()}</span>
@@ -593,7 +604,7 @@ export function ClientFolderUpload({
         className="sr-only"
         type="file"
         multiple
-        aria-label={ios ? 'Add videos' : 'Upload files'}
+        aria-label="Upload files"
         onChange={(event) => {
           const picked = Array.from(event.target.files ?? []).map((file) =>
             withRelativePath(file, file.name)
@@ -618,14 +629,51 @@ export function ClientFolderUpload({
         }}
       />
       {finished.length > 0 ? (
-        <ul className="room-upload-list" aria-live="polite">
-          {finished.map((name) => (
-            <li key={name} data-state="done">
-              <span>{name}</span>
-              <span>Uploaded</span>
-            </li>
-          ))}
-        </ul>
+        <div className="room-upload-named">
+          <ul className="room-upload-list" aria-live="polite">
+            {finished.map((item) => (
+              <li key={item.batchId} data-state="done">
+                <span>{item.name}</span>
+                <span>Uploaded</span>
+              </li>
+            ))}
+          </ul>
+          {finished.map((item) => {
+            const draft = uploadFolderLabel(nameDrafts[item.batchId] ?? '');
+            return (
+              <div key={item.batchId} className="room-upload-name">
+                <label>
+                  <span>Folder name</span>
+                  <input
+                    type="text"
+                    value={nameDrafts[item.batchId] ?? ''}
+                    maxLength={120}
+                    disabled={savingName === item.batchId}
+                    placeholder="Optional"
+                    aria-describedby={`room-upload-name-${item.batchId}`}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setNameDrafts((current) => ({ ...current, [item.batchId]: value }));
+                      setNameNote('');
+                    }}
+                  />
+                </label>
+                <small id={`room-upload-name-${item.batchId}`}>
+                  {draft ? `Saved as ${draft} ${dateSuffix}` : `Saved as ${item.name}`}
+                </small>
+                <button
+                  type="button"
+                  className="room-upload-btn"
+                  disabled={!draft || savingName === item.batchId}
+                  onClick={() => void saveFolderName(item.batchId)}
+                >
+                  Save name
+                </button>
+              </div>
+            );
+          })}
+          {nameNote ? <p className="room-upload-name-note">{nameNote}</p> : null}
+        </div>
       ) : null}
       {screen ? (
         <div className="room-upload-veil" role="status" aria-live="polite">

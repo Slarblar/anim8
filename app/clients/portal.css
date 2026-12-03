@@ -42,6 +42,12 @@
 .room-upload-name input::placeholder { color:#8d918c; }
 .room-upload-name input:disabled { opacity:.55; }
 .room-upload-name small { color:var(--room-muted); font-size:.8rem; line-height:1.4; }
+.room-upload-named { margin-top:.9rem; }
+.room-upload-named .room-upload-list { margin-top:0; }
+.room-upload-named .room-upload-name { margin-top:.85rem; }
+.room-upload-named .room-upload-name label { display:flex; flex-direction:column; gap:.4rem; }
+.room-upload-named .room-upload-btn { align-self:flex-start; }
+.room-upload-name-note { color:#f0d8af; }
 .room-upload-queue { margin-top:.9rem; }
 .room-upload-queue ul { margin:0 0 .8rem; padding:0; list-style:none; }
 .room-upload-queue li { display:flex; align-items:center; gap:.7rem; padding:.35rem 0; border-top:1px solid #404244; font-size:.9rem; color:#f6f5f0; }

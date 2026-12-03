@@ -172,6 +172,29 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     }
 
     const batchId = typeof body.batchId === 'string' ? body.batchId : '';
+    if (body.action === 'rename') {
+      const label = uploadFolderLabel(typeof body.folderName === 'string' ? body.folderName : '');
+      if (!batchId || !label) throw new UploadRejected('Add a folder name.');
+      const stored = await getKv().get<StoredBatch>(batchKey(client.slug, batchId));
+      const folderId = stored?.folders[''];
+      if (!folderId) throw new UploadRejected('That upload expired. Choose the folder again.');
+      const drive = driveFromEnv();
+      const current = await drive.files.get({
+        fileId: folderId,
+        fields: 'id,name,parents',
+        supportsAllDrives: true,
+      });
+      const parentId = current.data.parents?.[0] || target.parentId;
+      const taken = (await childFolderNames(parentId)).filter((name) => name !== (current.data.name ?? ''));
+      const rootName = uniqueDatedFolderName(datedFolderName(label, new Date(), UPLOAD_TIME_ZONE), taken);
+      await drive.files.update({
+        fileId: folderId,
+        requestBody: { name: rootName },
+        supportsAllDrives: true,
+      });
+      return NextResponse.json({ folderName: rootName });
+    }
+
     const directory = typeof body.directory === 'string' ? normalizeUploadDirectory(body.directory) : '';
     if (!batchId || directory == null) throw new UploadRejected('Choose a folder to upload.');
     const stored = await getKv().get<StoredBatch>(batchKey(client.slug, batchId));

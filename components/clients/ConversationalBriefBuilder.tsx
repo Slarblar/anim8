@@ -90,6 +90,10 @@ function operationId(): string {
   return `op_${crypto.randomUUID()}`;
 }
 
+function canResumeDraft(status: ConversationDraft['sync']['status']) {
+  return status === 'idle' || status === 'failed';
+}
+
 function isImageFile(file: { name: string; type: string }): boolean {
   return file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(file.name);
 }
@@ -195,9 +199,17 @@ export function ConversationalBriefBuilder({
       try {
         const data = await fetchDraft(savedDraftId);
         if (cancelled) return;
-        setDraft(data.draft);
-        setIntegrations(data.integrations);
-        window.localStorage.setItem(draftStorageKey, data.draft.id);
+        let open = data;
+        if (!canResumeDraft(data.draft.sync.status)) {
+          window.localStorage.removeItem(draftStorageKey);
+          window.localStorage.removeItem(composerStorageKey);
+          setComposer('');
+          open = await fetchDraft();
+        }
+        if (cancelled) return;
+        setDraft(open.draft);
+        setIntegrations(open.integrations);
+        window.localStorage.setItem(draftStorageKey, open.draft.id);
       } catch (loadError) {
         if (!cancelled) {
           setError(loadError instanceof Error ? loadError.message : 'Could not load your brief.');
@@ -464,6 +476,27 @@ export function ConversationalBriefBuilder({
     }
   }
 
+  async function startAnotherBrief() {
+    setBusy('Starting a new brief');
+    setError(null);
+    setPane('chat');
+    setComposer('');
+    setPendingText('');
+    dropFiles();
+    window.localStorage.removeItem(draftStorageKey);
+    window.localStorage.removeItem(composerStorageKey);
+    try {
+      const data = await fetchDraft();
+      setDraft(data.draft);
+      setIntegrations(data.integrations);
+      window.localStorage.setItem(draftStorageKey, data.draft.id);
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : 'Could not start another brief.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function submitBrief() {
     if (!draft || busy) return;
     setBusy('Sending your brief');
@@ -502,9 +535,14 @@ export function ConversationalBriefBuilder({
         </button>
       </header>
       {error && <div role="alert" className="room-error">{error} {!draft && !busy && <button onClick={() => setLoadAttempt(n => n + 1)}>Try again</button>}</div>}
-      {deliveryLocked && <p className="room-error" role="status">{draft?.sync.status === 'pending' ? 'This request is being sent. Refresh for its delivery status.' : 'The studio is checking delivery. Your brief is saved.'}</p>}
+      {deliveryLocked && <p className="room-error" role="status">{draft?.sync.status === 'pending' ? 'This request is being sent. Refresh for its delivery status.' : 'The studio is checking delivery. Your brief is saved.'} <button type="button" onClick={() => void startAnotherBrief()}>Start another brief</button></p>}
       {sent ? <section className="room-receipt" role="status"><FiFileText aria-hidden /><h2>Your brief is with the studio.</h2>
-        <p>We’ll follow up with next steps in your workspace.</p><Link className="room-action-label" href={home}>Back to workspace</Link></section> :
+        <p>We’ll follow up with next steps in your workspace.</p>
+        <div className="room-receipt-actions">
+          <button type="button" className="room-action-label" onClick={() => void startAnotherBrief()}>Start another brief</button>
+          <Link className="room-action-label" href={home}>Back to workspace</Link>
+        </div>
+      </section> :
       pane === 'brief' && draft ? <section className="room-brief">
         <LiveBriefPanel draft={draft} busy={Boolean(busy || deliveryLocked)} canSendToTeam={Boolean(integrations?.asanaConfigured)} onEdit={editBrief} onSubmit={submitBrief} />
       </section> : <>

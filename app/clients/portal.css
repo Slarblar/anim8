@@ -133,6 +133,9 @@
 .room-brief input,.room-brief textarea,.room-brief select { font-size:1rem; }
 .room-receipt { margin:auto; display:grid; justify-items:start; gap:1rem; }
 .room-receipt h2 { font-size:2.4rem; }
+.room-receipt-actions { display:flex; flex-wrap:wrap; gap:.65rem; }
+button.room-action-label { border:0; cursor:pointer; font:inherit; }
+.room-error button { margin-left:.45rem; text-decoration:underline; text-underline-offset:.15em; }
 @media(max-width:520px) { .room-chat-head .room-kicker { font-size:.83rem; } .room-message { max-width:95%; } .room-welcome { margin-top:.7rem; } }
 @media(max-height:520px) { .client-portal-shell--workspace .client-portal-header-inner { min-height:44px; } .room-chat-head { padding:.25rem 0; } .room-chat-head .room-kicker { display:none; } .room-dock { padding:.15rem 0 max(.15rem,env(safe-area-inset-bottom)); } }
 .room-summary { background:#222426; border:1px solid var(--room-line); border-radius:18px; padding:1.25rem; overflow-wrap:anywhere; }

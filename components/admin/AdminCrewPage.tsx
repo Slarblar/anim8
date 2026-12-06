@@ -33,6 +33,7 @@ import {
   adminBody,
   adminBtnGhost,
   adminBtnPrimary,
+  adminBtnSecondary,
   adminCard,
   adminInput,
   adminLabel,
@@ -1248,6 +1249,12 @@ function CrewRow({
           >
             View KPI
           </Link>
+          <Link
+            href={`/admin/crew/notes?email=${encodeURIComponent(member.email.toLowerCase())}`}
+            className="flex w-full items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-white transition hover:border-white/30 hover:text-brand-cyan"
+          >
+            Notes
+          </Link>
         </div>
       </div>
 
@@ -1680,7 +1687,12 @@ export function AdminCrewPage() {
             Anyone listed here (and active) can sign in to /crew with their Google account.
           </p>
         </div>
-        <StaffReportLink />
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/crew/notes" className={adminBtnSecondary}>
+            Crew notes
+          </Link>
+          <StaffReportLink />
+        </div>
       </div>
 
       <AddCrewForm onCreated={load} />

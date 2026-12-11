@@ -6,6 +6,7 @@ import {
   listCrewMembers,
   type CrewMember,
 } from './crew-directory';
+import { drawsPaidPtoBalance } from './pto-days';
 import { listPtoRequestsForEmployee, ptoDaysForRequest } from './pto-requests';
 import { studioTodayDateString } from './studio-date';
 import {
@@ -44,7 +45,7 @@ export function computeAccruedPtoDays(
 export async function computePtoDaysTaken(email: string): Promise<number> {
   const requests = await listPtoRequestsForEmployee(email);
   const taken = requests
-    .filter((r) => r.type === 'PTO' && r.status === 'approved')
+    .filter((r) => r.status === 'approved' && drawsPaidPtoBalance(r))
     .reduce((sum, r) => sum + ptoDaysForRequest(r), 0);
   return round2(taken);
 }
@@ -62,7 +63,7 @@ export async function runMonthlyPtoAccrual(
   let skipped = 0;
 
   for (const member of members) {
-    if (!member.active || !member.startDate) {
+    if (!member.active || !member.startDate || member.onProbation) {
       skipped++;
       continue;
     }
@@ -101,6 +102,9 @@ export async function backfillPtoAccrualForMember(
   const member = await getCrewMember(email);
   if (!member?.startDate) {
     throw new Error('Start date is required before accruing PTO.');
+  }
+  if (member.onProbation) {
+    return { monthsGranted: 0, daysGranted: 0 };
   }
 
   const hireMonthKey = member.startDate.slice(0, 7);
@@ -146,6 +150,31 @@ export async function recomputePtoBalanceForMember(email: string): Promise<{
 }> {
   const existing = await getCrewMember(email);
   if (!existing) throw new Error(`No crew member found for email: ${email}`);
+
+  if (existing.onProbation) {
+    const takenDays = await computePtoDaysTaken(email);
+    const balanceDays = 0;
+    const delta = round2(balanceDays - (existing.ptoBalanceDays ?? 0));
+    const member = delta !== 0 ? await adjustCrewMemberPtoBalance(email, delta) : existing;
+    // Stamp months so the monthly job cannot grant paid leave back while
+    // this person is still on probation. Ending probation recomputes from
+    // the handbook and does not depend on these stamps.
+    if (existing.startDate) {
+      const kv = getKv();
+      const hireMonthKey = existing.startDate.slice(0, 7);
+      for (const monthKey of monthsFromTo(hireMonthKey, currentMonthKey())) {
+        await kv.set(keyFor(email, monthKey), true, { ex: 60 * 60 * 24 * 400 });
+      }
+    }
+    return {
+      member,
+      accruedDays: 0,
+      takenDays,
+      adjustmentDays: existing.ptoAdjustmentDays ?? 0,
+      balanceDays,
+    };
+  }
+
   if (!existing.startDate) throw new Error('Start date is required before accruing PTO.');
 
   const accruedDays = computeAccruedPtoDays(existing.startDate);
@@ -180,7 +209,7 @@ export async function ensureAllCrewPtoAccrualCaughtUp(): Promise<void> {
   const members = await listCrewMembers();
   await Promise.all(
     members
-      .filter((m) => m.active && m.startDate)
+      .filter((m) => m.active && m.startDate && !m.onProbation)
       .map((m) => backfillPtoAccrualForMember(m.email).catch(() => null))
   );
 }

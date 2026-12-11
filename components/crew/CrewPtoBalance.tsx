@@ -10,6 +10,7 @@ type PtoBalance = {
   balanceDays: number | null;
   entitlementDays: number | null;
   updatedAt: string | null;
+  onProbation?: boolean;
 };
 
 export function CrewPtoBalance() {
@@ -55,10 +56,17 @@ export function CrewPtoBalance() {
           </span>
         </p>
         <p className={`${adminBody} mt-1`}>
-          <HoverTranslate
-            en={crewT.en.ptoPage.entitledTo(balance.entitlementDays)}
-            vn={crewT.vn.ptoPage.entitledTo(balance.entitlementDays)}
-          />
+          {balance.onProbation ? (
+            <HoverTranslate
+              en={crewT.en.ptoPage.probationBalanceBody}
+              vn={crewT.vn.ptoPage.probationBalanceBody}
+            />
+          ) : (
+            <HoverTranslate
+              en={crewT.en.ptoPage.entitledTo(balance.entitlementDays)}
+              vn={crewT.vn.ptoPage.entitledTo(balance.entitlementDays)}
+            />
+          )}
         </p>
       </div>
     </div>

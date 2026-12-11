@@ -62,7 +62,14 @@ export default async function PtoDecidePage({
     const badge = approved
       ? 'text-brand-lime border-brand-lime/30 bg-brand-lime/10'
       : 'text-brand-pink border-brand-pink/30 bg-brand-pink/10';
-    const typeLabel = request.type === 'PTO' ? 'PTO' : request.type === 'WFH' ? 'WFH' : 'make-up';
+    const typeLabel =
+      request.type === 'PTO' && request.unpaid
+        ? 'unpaid leave'
+        : request.type === 'PTO'
+          ? 'PTO'
+          : request.type === 'WFH'
+            ? 'WFH'
+            : 'make-up';
     const showingConfirmation = justConfirmed && searchParams.confirmed === request.status;
     const headline = showingConfirmation
       ? approved
@@ -97,9 +104,17 @@ export default async function PtoDecidePage({
       const member = await getCrewMember(request.employeeEmail);
       balanceDays = member?.ptoBalanceDays ?? null;
     }
-    const overdraft = balanceDays !== null && requestedDays !== null && requestedDays > balanceDays;
+    const unpaid = request.unpaid === true;
+    const overdraft =
+      !unpaid && balanceDays !== null && requestedDays !== null && requestedDays > balanceDays;
     const typeLabel =
-      request.type === 'PTO' ? 'PTO' : request.type === 'WFH' ? 'WFH' : 'Make-up';
+      request.type === 'PTO' && unpaid
+        ? 'Unpaid leave'
+        : request.type === 'PTO'
+          ? 'PTO'
+          : request.type === 'WFH'
+            ? 'WFH'
+            : 'Make-up';
     const isLate = requestIsMakeupLate(request);
 
     const confirming = intent === 'approved' || intent === 'rejected';
@@ -120,7 +135,13 @@ export default async function PtoDecidePage({
             Late — submitted with less than 14 days notice before the make-up day.
           </p>
         ) : null}
-        {balanceDays !== null ? (
+        {unpaid ? (
+          <p className="mb-3 text-xs text-brand-pink">
+            Unpaid time off — deducted from salary. This does not use paid leave. Requesting {requestedDays} day
+            {requestedDays === 1 ? '' : 's'}.
+          </p>
+        ) : null}
+        {balanceDays !== null && !unpaid ? (
           <p className="mb-3 text-xs text-text-muted">
             Requesting {requestedDays} day{requestedDays === 1 ? '' : 's'} · Balance: {balanceDays} day
             {balanceDays === 1 ? '' : 's'}

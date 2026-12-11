@@ -26,6 +26,19 @@ export async function GET() {
       takenDays: null,
       adjustmentDays: null,
       updatedAt: null,
+      onProbation: false,
+    });
+  }
+
+  if (member.onProbation) {
+    return NextResponse.json({
+      balanceDays: 0,
+      entitlementDays: 0,
+      accruedDays: 0,
+      takenDays: 0,
+      adjustmentDays: member.ptoAdjustmentDays ?? 0,
+      updatedAt: member.ptoBalanceUpdatedAt,
+      onProbation: true,
     });
   }
 
@@ -50,5 +63,6 @@ export async function GET() {
     takenDays,
     adjustmentDays: member.ptoAdjustmentDays ?? 0,
     updatedAt: member.ptoBalanceUpdatedAt,
+    onProbation: false,
   });
 }

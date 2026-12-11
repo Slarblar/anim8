@@ -76,6 +76,16 @@ function formatRange(startDate: string, endDate: string): string {
   return startDate === endDate ? startDate : `${startDate} – ${endDate}`;
 }
 
+const UNPAID_LEAVE_NOTE =
+  'Unpaid time off — deducted from salary. This does not use paid leave.';
+
+function leaveLabel(type: 'PTO' | 'WFH' | 'MAKEUP', unpaid?: boolean): string {
+  if (type === 'PTO' && unpaid) return 'Unpaid leave';
+  if (type === 'PTO') return 'PTO';
+  if (type === 'WFH') return 'WFH';
+  return 'Make-up';
+}
+
 /**
  * Optional — set RESEND_API_KEY + ADMIN_EMAILS. Fires the moment an
  * employee submits a new PTO/WFH request, with:
@@ -95,8 +105,8 @@ export async function notifyAdminsNewPtoRequest(
   if (recipients.length === 0) return false;
 
   const from = process.env.CLIENT_PORTAL_FROM_EMAIL ?? 'Anim-8 Crew <onboarding@resend.dev>';
-  const typeLabel =
-    request.type === 'PTO' ? 'PTO' : request.type === 'WFH' ? 'WFH' : 'Make-up';
+  const typeLabel = leaveLabel(request.type, request.unpaid === true);
+  const unpaid = request.unpaid === true;
   const range = formatRange(request.startDate, request.endDate);
   const halfSuffix = request.dayPortion === 'half' ? ' (half day)' : '';
   const makeupSuffix =
@@ -108,11 +118,13 @@ export async function notifyAdminsNewPtoRequest(
   let requestedDays: number | null = null;
   if (request.type === 'PTO') {
     requestedDays = ptoDaysForRequest(request);
-    try {
-      const member = await getCrewMember(request.employeeEmail);
-      balanceDays = member?.ptoBalanceDays ?? null;
-    } catch {
-      // Balance is a nice-to-have here — never block the notification on it.
+    if (!unpaid) {
+      try {
+        const member = await getCrewMember(request.employeeEmail);
+        balanceDays = member?.ptoBalanceDays ?? null;
+      } catch {
+        // Balance is a nice-to-have here — never block the notification on it.
+      }
     }
   }
   const overdraft = balanceDays !== null && requestedDays !== null && requestedDays > balanceDays;
@@ -140,6 +152,9 @@ export async function notifyAdminsNewPtoRequest(
     `${stampLabel}: ${submittedBoth}`,
     isLate ? '\n⚠ Late: submitted with less than 14 days notice before the make-up day.' : null,
     request.note ? `\nNote: ${request.note}` : null,
+    unpaid
+      ? `\n${UNPAID_LEAVE_NOTE}${requestedDays !== null ? ` Requesting ${requestedDays} day(s).` : ''}`
+      : null,
     balanceDays !== null ? `\nCurrent balance: ${balanceDays} days · Requesting: ${requestedDays} days` : null,
     overdraft ? `\n⚠ This would take their balance negative.` : null,
     '',
@@ -167,6 +182,9 @@ export async function notifyAdminsNewPtoRequest(
           `This would take ${request.employeeName.split(' ')[0]}'s balance negative (${((balanceDays ?? 0) - (requestedDays ?? 0)).toFixed(1)} days). Approve only if that's expected.`
         )
       : '',
+    unpaid
+      ? `<p style="margin:0 0 12px 0;font-size:13px;color:#f2c14e;">${escapeHtml(UNPAID_LEAVE_NOTE)}</p>`
+      : '',
     request.note ? noteBlock(request.note) : '',
     `<div style="margin:8px 0 18px 0;">${emailButton(quickApproveUrl, 'Approve', 'approve')}${emailButton(quickRejectUrl, 'Reject', 'reject')}</div>`,
     `<p style="margin:0;font-size:12px;color:#8b95a8;"><a href="${reviewPageUrl}" style="color:#38c2d6;text-decoration:none;">Review and add a note first</a> · <a href="${dashboardUrl}" style="color:#38c2d6;text-decoration:none;">See all requests</a></p>`,
@@ -192,16 +210,19 @@ export async function notifyEmployeePtoDecision(input: {
   decisionNote?: string;
   decidedAt?: string;
   decidedBy?: string;
+  unpaid?: boolean;
 }): Promise<boolean> {
   const from = process.env.CLIENT_PORTAL_FROM_EMAIL ?? 'Anim-8 Crew <onboarding@resend.dev>';
-  const subject = `Your ${input.type} request was ${input.decision}`;
+  const label = leaveLabel(input.type, input.unpaid);
+  const subject = `Your ${label} request was ${input.decision}`;
   const range = formatRange(input.startDate, input.endDate);
   const decidedBoth = input.decidedAt ? formatBothTimeZones(input.decidedAt) : null;
 
   const text = [
     `Hi ${input.employeeName},`,
     '',
-    `Your ${input.type} request for ${range} was ${input.decision}.`,
+    `Your ${label} request for ${range} was ${input.decision}.`,
+    input.unpaid ? UNPAID_LEAVE_NOTE : null,
     input.decidedBy ? `${input.decision === 'approved' ? 'Approved' : 'Rejected'} by ${input.decidedBy}.` : null,
     decidedBoth ? `Decided: ${decidedBoth}` : null,
     input.decisionNote ? `\nNote: ${input.decisionNote}` : null,
@@ -212,7 +233,10 @@ export async function notifyEmployeePtoDecision(input: {
   const badgeColor = input.decision === 'approved' ? '#7cc142' : '#dd0b83';
   const bodyHtml = [
     `<p style="margin:0 0 12px 0;">Hi ${escapeHtml(input.employeeName.split(' ')[0])},</p>`,
-    `<p style="margin:0 0 4px 0;">Your <strong style="color:#ffffff;">${escapeHtml(input.type)}</strong> request for <strong style="color:#ffffff;">${escapeHtml(range)}</strong> was <strong style="color:${badgeColor};text-transform:uppercase;">${escapeHtml(input.decision)}</strong>${input.decidedBy ? ` by <strong style="color:#ffffff;">${escapeHtml(input.decidedBy)}</strong>` : ''}.</p>`,
+    `<p style="margin:0 0 4px 0;">Your <strong style="color:#ffffff;">${escapeHtml(label)}</strong> request for <strong style="color:#ffffff;">${escapeHtml(range)}</strong> was <strong style="color:${badgeColor};text-transform:uppercase;">${escapeHtml(input.decision)}</strong>${input.decidedBy ? ` by <strong style="color:#ffffff;">${escapeHtml(input.decidedBy)}</strong>` : ''}.</p>`,
+    input.unpaid
+      ? `<p style="margin:0 0 12px 0;font-size:13px;color:#f2c14e;">${escapeHtml(UNPAID_LEAVE_NOTE)}</p>`
+      : '',
     decidedBoth
       ? `<p style="margin:0 0 16px 0;font-size:12px;color:#8b95a8;">Decided ${escapeHtml(decidedBoth)}</p>`
       : '<div style="margin:0 0 16px 0;"></div>',
@@ -239,6 +263,7 @@ export async function notifyAdminsPtoDecision(input: {
   decisionNote?: string;
   decidedAt?: string;
   decidedBy: string;
+  unpaid?: boolean;
 }): Promise<boolean> {
   const recipients = adminRecipients();
   if (recipients.length === 0) return false;
@@ -246,12 +271,14 @@ export async function notifyAdminsPtoDecision(input: {
   const from = process.env.CLIENT_PORTAL_FROM_EMAIL ?? 'Anim-8 Crew <onboarding@resend.dev>';
   const range = formatRange(input.startDate, input.endDate);
   const verb = input.decision === 'approved' ? 'approved' : 'rejected';
-  const subject = `${input.employeeName}'s ${input.type} request was ${verb} by ${input.decidedBy}`;
+  const label = leaveLabel(input.type, input.unpaid);
+  const subject = `${input.employeeName}'s ${label} request was ${verb} by ${input.decidedBy}`;
   const decidedBoth = input.decidedAt ? formatBothTimeZones(input.decidedAt) : null;
   const dashboardUrl = `${baseUrl()}/admin/pto-requests`;
 
   const text = [
-    `${input.decidedBy} ${verb} ${input.employeeName}'s ${input.type} request for ${range}.`,
+    `${input.decidedBy} ${verb} ${input.employeeName}'s ${label} request for ${range}.`,
+    input.unpaid ? UNPAID_LEAVE_NOTE : null,
     decidedBoth ? `Decided: ${decidedBoth}` : null,
     input.decisionNote ? `\nNote: ${input.decisionNote}` : null,
     '',
@@ -262,7 +289,10 @@ export async function notifyAdminsPtoDecision(input: {
 
   const badgeColor = input.decision === 'approved' ? '#7cc142' : '#dd0b83';
   const bodyHtml = [
-    `<p style="margin:0 0 4px 0;"><strong style="color:#ffffff;">${escapeHtml(input.decidedBy)}</strong> <strong style="color:${badgeColor};text-transform:uppercase;">${verb}</strong> ${escapeHtml(input.employeeName)}'s <strong style="color:#ffffff;">${escapeHtml(input.type)}</strong> request for <strong style="color:#ffffff;">${escapeHtml(range)}</strong>.</p>`,
+    `<p style="margin:0 0 4px 0;"><strong style="color:#ffffff;">${escapeHtml(input.decidedBy)}</strong> <strong style="color:${badgeColor};text-transform:uppercase;">${verb}</strong> ${escapeHtml(input.employeeName)}'s <strong style="color:#ffffff;">${escapeHtml(label)}</strong> request for <strong style="color:#ffffff;">${escapeHtml(range)}</strong>.</p>`,
+    input.unpaid
+      ? `<p style="margin:0 0 12px 0;font-size:13px;color:#f2c14e;">${escapeHtml(UNPAID_LEAVE_NOTE)}</p>`
+      : '',
     decidedBoth
       ? `<p style="margin:0 0 16px 0;font-size:12px;color:#8b95a8;">Decided ${escapeHtml(decidedBoth)}</p>`
       : '<div style="margin:0 0 16px 0;"></div>',

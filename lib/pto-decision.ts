@@ -1,5 +1,6 @@
 import 'server-only';
 import { adjustCrewMemberPtoBalance } from './crew-directory';
+import { drawsPaidPtoBalance } from './pto-days';
 import { createPtoCalendarEvent } from './google-calendar';
 import { notifyAdminsPtoDecision, notifyEmployeePtoDecision } from './crew-notify';
 import {
@@ -42,6 +43,7 @@ export async function applyPtoDecision(input: {
         note: existing.note,
         dayPortion: existing.dayPortion,
         lostDate: existing.lostDate,
+        unpaid: existing.unpaid === true,
       });
     } catch (err) {
       // Still record the approval — don't lose the decision if Calendar
@@ -49,8 +51,8 @@ export async function applyPtoDecision(input: {
       calendarError = err instanceof Error ? err.message : 'Failed to create the calendar event.';
     }
 
-    // Only PTO draws down the balance — WFH is unlimited (Handbook 3.1/3.7).
-    if (existing.type === 'PTO') {
+    // Paid PTO draws down the balance. WFH is unlimited, and probation time off is unpaid.
+    if (drawsPaidPtoBalance(existing)) {
       try {
         const days = ptoDaysForRequest(existing);
         await adjustCrewMemberPtoBalance(existing.employeeEmail, -days);
@@ -78,6 +80,7 @@ export async function applyPtoDecision(input: {
     decisionNote: input.note,
     decidedAt: updated.decidedAt,
     decidedBy: input.decidedBy,
+    unpaid: existing.unpaid === true,
   };
 
   await notifyEmployeePtoDecision({

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCrewSession } from '@/lib/auth-guards';
-import { adjustCrewMemberPtoBalance } from '@/lib/crew-directory';
+import { adjustCrewMemberPtoBalance, getCrewMember } from '@/lib/crew-directory';
 import { getDemoPtoRequests, isCrewDemoUser, isDemoPtoRequestId } from '@/lib/crew-demo';
 import { notifyAdminsNewPtoRequest } from '@/lib/crew-notify';
 import { deleteCalendarEvent } from '@/lib/google-calendar';
-import { normalizeDayPortion } from '@/lib/pto-days';
+import { drawsPaidPtoBalance, normalizeDayPortion } from '@/lib/pto-days';
 import {
   canEditPtoRequest,
   deletePtoRequest,
@@ -102,13 +102,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           // Still allow the edit — dangling calendar events can be cleaned up later.
         }
       }
-      if (existing.type === 'PTO') {
+      if (drawsPaidPtoBalance(existing)) {
         const days = ptoDaysForRequest(existing);
         if (days > 0) {
           await adjustCrewMemberPtoBalance(existing.employeeEmail, days);
         }
       }
     }
+
+    const member = await getCrewMember(existing.employeeEmail);
+    const unpaid =
+      type === 'PTO' && (member ? member.onProbation === true : existing.unpaid === true);
 
     const { request } = await updateAndResubmitPtoRequest({
       id: params.id,
@@ -118,6 +122,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       note: typeof body.note === 'string' ? body.note : existing.note,
       dayPortion: type === 'MAKEUP' ? 'full' : normalizeDayPortion(body.dayPortion ?? existing.dayPortion),
       lostDate,
+      unpaid,
     });
 
     try {

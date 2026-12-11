@@ -40,6 +40,7 @@ type DashboardT = {
   welcomeBack: (firstName: string) => string;
   fullKpiHistory: string;
   ptoAvailable: string;
+  probationPtoNote: string;
   dayUnit: (n: number) => string;
   requestPto: string;
   thisMonthKpi: string;
@@ -92,7 +93,10 @@ type PtoPageT = {
   balanceLoadError: string;
   dayAvailable: (n: number) => string;
   entitledTo: (entitlementDays: number | null) => string;
+  probationBalanceBody: string;
   typePto: string;
+  typePtoUnpaid: string;
+  unpaidBadge: string;
   typeWfh: string;
   typeMakeup: string;
   historyLoading: string;
@@ -111,6 +115,7 @@ type PtoPageT = {
   formHalfDay: string;
   formHalfDayHint: string;
   formHaveAvailable: (n: number) => string;
+  formUnpaidNotice: string;
   formLoadingBalance: string;
   formDate: string;
   formStartDate: string;
@@ -185,6 +190,7 @@ export const crewT: Record<CrewLang, CrewTranslations> = {
       welcomeBack: (firstName) => `Welcome to your dashboard, ${firstName}`,
       fullKpiHistory: 'Full KPI history →',
       ptoAvailable: 'PTO available',
+      probationPtoNote: 'Unpaid while on probation',
       dayUnit: (n) => (n === 1 ? 'day' : 'days'),
       requestPto: 'Request PTO / WFH',
       thisMonthKpi: 'This month KPI',
@@ -238,7 +244,11 @@ export const crewT: Record<CrewLang, CrewTranslations> = {
       dayAvailable: (n) => `day${n === 1 ? '' : 's'} available`,
       entitledTo: (entitlementDays) =>
         `Entitled to ${entitlementDays ?? '—'}/year · accrues monthly (Handbook 3.7)`,
+      probationBalanceBody:
+        'You are still on probation, so paid leave is off. You can request time off — it is unpaid and deducted from your salary.',
       typePto: 'Time off',
+      typePtoUnpaid: 'Unpaid time off',
+      unpaidBadge: 'Unpaid',
       typeWfh: 'Work from home',
       typeMakeup: 'Make-up day',
       historyLoading: 'Loading your requests…',
@@ -258,6 +268,8 @@ export const crewT: Record<CrewLang, CrewTranslations> = {
       formHalfDay: 'Half day',
       formHalfDayHint: 'Half-day requests are for a single date and use 0.5 of a PTO day.',
       formHaveAvailable: (n) => `You have ${n} day${n === 1 ? '' : 's'} available`,
+      formUnpaidNotice:
+        'Time off during probation is unpaid and deducted from your salary. You can still submit the request.',
       formLoadingBalance: 'Loading your available balance…',
       formDate: 'Date',
       formStartDate: 'Start date',
@@ -329,6 +341,7 @@ export const crewT: Record<CrewLang, CrewTranslations> = {
       welcomeBack: (firstName) => `Chào ${firstName}, đây là bảng tin của bạn`,
       fullKpiHistory: 'Xem đầy đủ lịch sử KPI →',
       ptoAvailable: 'Ngày nghỉ còn lại',
+      probationPtoNote: 'Không lương trong thời gian thử việc',
       dayUnit: () => 'ngày',
       requestPto: 'Yêu cầu nghỉ phép / WFH',
       thisMonthKpi: 'KPI tháng này',
@@ -382,7 +395,11 @@ export const crewT: Record<CrewLang, CrewTranslations> = {
       dayAvailable: () => 'ngày còn lại',
       entitledTo: (entitlementDays) =>
         `Được cấp ${entitlementDays ?? '—'} ngày/năm · tích lũy theo tháng (Handbook 3.7)`,
+      probationBalanceBody:
+        'Bạn đang thử việc nên chưa có ngày nghỉ có lương. Bạn vẫn xin nghỉ được — nghỉ sẽ không lương và bị trừ vào lương.',
       typePto: 'Nghỉ phép',
+      typePtoUnpaid: 'Nghỉ không lương',
+      unpaidBadge: 'Không lương',
       typeWfh: 'Làm việc tại nhà',
       typeMakeup: 'Ngày bù',
       historyLoading: 'Đang tải yêu cầu của bạn…',
@@ -402,6 +419,8 @@ export const crewT: Record<CrewLang, CrewTranslations> = {
       formHalfDay: 'Nửa ngày',
       formHalfDayHint: 'Yêu cầu nửa ngày chỉ áp dụng cho một ngày và trừ 0.5 ngày PTO.',
       formHaveAvailable: (n) => `Bạn còn ${n} ngày nghỉ`,
+      formUnpaidNotice:
+        'Nghỉ trong thời gian thử việc là không lương và sẽ bị trừ vào lương. Bạn vẫn có thể gửi yêu cầu.',
       formLoadingBalance: 'Đang tải số ngày nghỉ khả dụng…',
       formDate: 'Ngày',
       formStartDate: 'Ngày bắt đầu',

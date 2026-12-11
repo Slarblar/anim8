@@ -58,15 +58,24 @@ export type PtoCalendarEventInput = {
   dayPortion?: 'full' | 'half';
   /** Day being made up (MAKEUP only) — included in the event description. */
   lostDate?: string | null;
+  /** Probation time off — still out of office, unpaid and deducted from salary. */
+  unpaid?: boolean;
 };
 
 export async function createPtoCalendarEvent(input: PtoCalendarEventInput): Promise<string> {
   const calendar = getCalendarClient();
   const emoji = input.type === 'PTO' ? '🌴' : input.type === 'WFH' ? '🏠' : '🛠️';
   const typeLabel =
-    input.type === 'PTO' ? 'PTO' : input.type === 'WFH' ? 'WFH' : 'Make-up';
+    input.type === 'PTO' && input.unpaid
+      ? 'Unpaid leave'
+      : input.type === 'PTO'
+        ? 'PTO'
+        : input.type === 'WFH'
+          ? 'WFH'
+          : 'Make-up';
   const halfLabel = input.dayPortion === 'half' ? ' (Half day)' : '';
   const noteParts = [
+    input.unpaid ? 'Unpaid time off — deducted from salary' : null,
     input.type === 'MAKEUP' && input.lostDate ? `PTO day: ${input.lostDate}` : null,
     input.type === 'MAKEUP' ? 'Strongly advised to work in-office' : null,
     input.dayPortion === 'half' ? 'Half day' : null,
@@ -92,6 +101,7 @@ export async function createPtoCalendarEvent(input: PtoCalendarEventInput): Prom
           anim8PortalType: input.type,
           anim8PortalEmployeeName: input.employeeName,
           anim8PortalDayPortion: input.dayPortion === 'half' ? 'half' : 'full',
+          ...(input.unpaid ? { anim8PortalUnpaid: '1' } : {}),
           ...(input.lostDate ? { anim8PortalLostDate: input.lostDate } : {}),
         },
       },

@@ -38,13 +38,15 @@ export async function POST(req: NextRequest, { params }: { params: { email: stri
   if (!member) return NextResponse.json({ error: 'Crew member not found.' }, { status: 404 });
 
   try {
+    const unpaid = member.onProbation === true;
     const request = await createPtoRequest({
       employeeEmail: member.email,
       employeeName: member.name,
       type: 'PTO',
       startDate,
       endDate,
-      note: body.note?.trim() || 'Logged directly by admin.',
+      note: body.note?.trim() || (unpaid ? 'Unpaid time off logged by admin.' : 'Logged directly by admin.'),
+      unpaid,
     });
 
     let calendarEventId: string | undefined;
@@ -57,17 +59,20 @@ export async function POST(req: NextRequest, { params }: { params: { email: stri
         endDate,
         requestId: request.id,
         note: request.note,
+        unpaid,
       });
     } catch (err) {
       calendarError = err instanceof Error ? err.message : 'Failed to create the calendar event.';
     }
 
     let balanceError: string | null = null;
-    try {
-      const days = countBusinessDays(startDate, endDate);
-      await adjustCrewMemberPtoBalance(member.email, -days);
-    } catch (err) {
-      balanceError = err instanceof Error ? err.message : 'Failed to update the PTO balance.';
+    if (!unpaid) {
+      try {
+        const days = countBusinessDays(startDate, endDate);
+        await adjustCrewMemberPtoBalance(member.email, -days);
+      } catch (err) {
+        balanceError = err instanceof Error ? err.message : 'Failed to update the PTO balance.';
+      }
     }
 
     const updated = await decidePtoRequest({
@@ -85,9 +90,10 @@ export async function POST(req: NextRequest, { params }: { params: { email: stri
       startDate,
       endDate,
       decision: 'approved',
-      decisionNote: 'Logged directly by admin.',
+      decisionNote: unpaid ? 'Unpaid time off logged by admin.' : 'Logged directly by admin.',
       decidedBy: admin.email,
       decidedAt: updated.decidedAt,
+      unpaid,
     });
 
     const refreshedMember = await getCrewMember(member.email);

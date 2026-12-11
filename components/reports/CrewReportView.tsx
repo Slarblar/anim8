@@ -306,6 +306,11 @@ export function CrewReportView({
           <StatCard label="Annual entitlement" value={`${pto.entitlementDays} d/yr`} />
           <StatCard label="Taken this year" value={`${pto.daysTakenYtd} d`} />
         </div>
+        {pto.onProbation ? (
+          <p className="text-sm text-text-muted print:text-black/70">
+            On probation — no paid leave. Time off is unpaid and deducted from salary.
+          </p>
+        ) : null}
 
         {pto.requests.length === 0 ? (
           <p className="text-sm text-text-muted print:text-black/60">No PTO/WFH requests on record.</p>
@@ -329,7 +334,13 @@ export function CrewReportView({
                     {r.startDate === r.endDate ? formatDate(r.startDate) : `${formatDate(r.startDate)} – ${formatDate(r.endDate)}`}
                   </td>
                   <td className="py-2 pr-3">
-                    {r.type === 'PTO' ? 'Time off' : r.type === 'WFH' ? 'Work from home' : 'Make-up day'}
+                    {r.type === 'PTO' && r.unpaid
+                      ? 'Unpaid time off'
+                      : r.type === 'PTO'
+                        ? 'Time off'
+                        : r.type === 'WFH'
+                          ? 'Work from home'
+                          : 'Make-up day'}
                   </td>
                   <td className="py-2 pr-3">{STATUS_LABELS[r.status] ?? r.status}</td>
                   <td className="py-2 pr-3 max-w-[16rem] truncate">{r.note || '—'}</td>

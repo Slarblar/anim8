@@ -64,6 +64,11 @@ export type CrewMember = {
   createdAt: string;
   /** Available annual-leave (PTO) balance, in working days. Employee Handbook 3.7. */
   ptoBalanceDays: number;
+  /**
+   * Still in probation — no paid annual leave. Time off can still be requested;
+   * it is unpaid and deducted from salary until this is turned off.
+   */
+  onProbation: boolean;
   ptoBalanceUpdatedAt: string;
   /**
    * Running sum of admin "Adjust PTO" corrections only — preserved across
@@ -140,6 +145,7 @@ function withDefaults(record: CrewMember): CrewMember {
     level: record.level ?? '',
     ptoAdjustmentDays:
       typeof record.ptoAdjustmentDays === 'number' ? record.ptoAdjustmentDays : 0,
+    onProbation: record.onProbation === true,
     meetingAttendanceMonthKey: record.meetingAttendanceMonthKey || monthKeyInTimeZone(),
     meetingLateCount: typeof record.meetingLateCount === 'number' ? record.meetingLateCount : 0,
     meetingAbsentCount: typeof record.meetingAbsentCount === 'number' ? record.meetingAbsentCount : 0,
@@ -267,6 +273,8 @@ export async function addOrUpdateCrewMember(input: {
   startDate?: string | null;
   /** Only applied the first time this person is added — carries over any pre-launch balance. */
   initialPtoBalanceDays?: number;
+  /** Newcomers on probation have no paid leave until this is cleared. */
+  onProbation?: boolean;
   location?: CrewLocation;
   employmentType?: EmploymentType;
   weeklyContractedHours?: number;
@@ -284,6 +292,7 @@ export async function addOrUpdateCrewMember(input: {
     typeof input.weeklyContractedHours === 'number' && input.weeklyContractedHours > 0
       ? input.weeklyContractedHours
       : existing?.weeklyContractedHours ?? defaultWeeklyHours(employmentType);
+  const onProbation = input.onProbation ?? existing?.onProbation ?? false;
 
   const record: CrewMember = {
     email,
@@ -293,9 +302,10 @@ export async function addOrUpdateCrewMember(input: {
     startDate: input.startDate ?? existing?.startDate ?? null,
     active: true,
     createdAt: existing?.createdAt ?? new Date().toISOString(),
-    ptoBalanceDays: existing?.ptoBalanceDays ?? input.initialPtoBalanceDays ?? 0,
+    ptoBalanceDays: onProbation ? 0 : (existing?.ptoBalanceDays ?? input.initialPtoBalanceDays ?? 0),
     ptoBalanceUpdatedAt: existing?.ptoBalanceUpdatedAt ?? new Date().toISOString(),
     ptoAdjustmentDays: existing?.ptoAdjustmentDays ?? 0,
+    onProbation,
     location,
     reportExempt: existing?.reportExempt ?? false,
     employmentType,
@@ -320,6 +330,18 @@ export async function setCrewMemberActive(email: string, active: boolean): Promi
   const existing = await getCrewMember(email);
   if (!existing) throw new Error(`No crew member found for email: ${email}`);
   await getKv().set(keyFor(email), { ...existing, active });
+}
+
+/** Probation clears paid leave. Turning it off lets handbook accrual run again. */
+export async function setCrewMemberOnProbation(
+  email: string,
+  onProbation: boolean
+): Promise<CrewMember> {
+  const existing = await getCrewMember(email);
+  if (!existing) throw new Error(`No crew member found for email: ${email}`);
+  const updated = { ...existing, onProbation };
+  await getKv().set(keyFor(email), updated);
+  return updated;
 }
 
 /** Backfill/correct hire date — drives tenure bonus + monthly accrual eligibility. */

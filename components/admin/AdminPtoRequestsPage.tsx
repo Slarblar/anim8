@@ -28,7 +28,8 @@ function formatRange(startDate: string, endDate: string): string {
   return startDate === endDate ? startDate : `${startDate} – ${endDate}`;
 }
 
-function typeLabel(type: PtoRequest['type']): string {
+function typeLabel(type: PtoRequest['type'], unpaid?: boolean): string {
+  if (type === 'PTO' && unpaid) return 'Unpaid time off';
   if (type === 'PTO') return 'Time off';
   if (type === 'WFH') return 'Work from home';
   return 'Make-up day';
@@ -172,6 +173,7 @@ function RequestRow({
       : null;
 
   const overdraft =
+    !request.unpaid &&
     request.status === 'pending' &&
     request.employeeBalanceDays !== null &&
     request.requestedDays !== null &&
@@ -186,14 +188,19 @@ function RequestRow({
             <span className="ml-2 text-xs font-normal text-text-muted">{request.employeeEmail}</span>
           </p>
           <p className={adminBody}>
-            {typeLabel(request.type)}
+            {typeLabel(request.type, request.unpaid)}
             {request.dayPortion === 'half' ? ' · Half day' : ''} ·{' '}
             {formatRange(request.startDate, request.endDate)}
           </p>
           {request.type === 'MAKEUP' && request.lostDate ? (
             <p className="mt-1 text-xs text-text-muted">PTO day: {request.lostDate}</p>
           ) : null}
-          {request.type === 'PTO' && request.employeeBalanceDays !== null ? (
+          {request.unpaid ? (
+            <p className="mt-1 text-xs text-brand-pink">
+              Unpaid — deducted from salary. This does not use paid leave.
+            </p>
+          ) : null}
+          {request.type === 'PTO' && !request.unpaid && request.employeeBalanceDays !== null ? (
             <p className="mt-1 text-xs text-text-muted">
               Requesting {request.requestedDays} working day{request.requestedDays === 1 ? '' : 's'} ·
               Balance: {request.employeeBalanceDays} day{request.employeeBalanceDays === 1 ? '' : 's'}

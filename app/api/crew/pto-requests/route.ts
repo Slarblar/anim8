@@ -8,6 +8,7 @@ import {
   type PtoRequestType,
 } from '@/lib/pto-requests';
 import { notifyAdminsNewPtoRequest } from '@/lib/crew-notify';
+import { getCrewMember } from '@/lib/crew-directory';
 import { normalizeDayPortion } from '@/lib/pto-days';
 
 export async function GET() {
@@ -67,6 +68,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const member = await getCrewMember(session.email);
     const request = await createPtoRequest({
       employeeEmail: session.email,
       employeeName: session.name,
@@ -76,6 +78,7 @@ export async function POST(req: NextRequest) {
       note: body.note ?? '',
       dayPortion: body.type === 'MAKEUP' ? 'full' : normalizeDayPortion(body.dayPortion),
       lostDate: body.type === 'MAKEUP' ? body.lostDate : null,
+      unpaid: body.type === 'PTO' && member?.onProbation === true,
     });
 
     try {

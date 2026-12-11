@@ -32,6 +32,7 @@ type CreateCrewBody = {
   location?: CrewLocation;
   employmentType?: EmploymentType;
   weeklyContractedHours?: number;
+  onProbation?: boolean;
 };
 
 export async function POST(req: NextRequest) {
@@ -64,7 +65,17 @@ export async function POST(req: NextRequest) {
         typeof body.weeklyContractedHours === 'number' && body.weeklyContractedHours > 0
           ? body.weeklyContractedHours
           : undefined,
+      onProbation: body.onProbation === true ? true : undefined,
     });
+
+    if (member.onProbation) {
+      if (member.startDate) {
+        const { recomputePtoBalanceForMember } = await import('@/lib/pto-accrual');
+        const result = await recomputePtoBalanceForMember(member.email);
+        return NextResponse.json({ member: result.member });
+      }
+      return NextResponse.json({ member });
+    }
 
     // If they set a hire date (and didn't manually seed a balance), catch accrual up now.
     if (body.startDate && typeof body.initialPtoBalanceDays !== 'number') {

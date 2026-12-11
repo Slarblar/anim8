@@ -8,6 +8,7 @@ import {
   type CrewLocation,
   type EmploymentType,
 } from './crew-directory';
+import { drawsPaidPtoBalance } from './pto-days';
 import { listPtoRequestsForEmployee, ptoDaysForRequest, type PtoRequest } from './pto-requests';
 import { getKPIDataForUser, type PersonKPISummary } from './kpi';
 import { isExemptFromReports } from './crew-report-eligibility';
@@ -28,6 +29,8 @@ export type CrewReportData = {
     balanceDays: number;
     entitlementDays: number;
     daysTakenYtd: number;
+    /** No paid annual leave. Time off on the report is unpaid. */
+    onProbation: boolean;
     /** Most recent first, capped so the report stays a page or two. */
     requests: PtoRequest[];
     /** Every approved time-off request, uncapped, for the attendance extract. */
@@ -64,7 +67,10 @@ export async function buildCrewReport(email: string): Promise<CrewReportData | n
   const currentYear = Number(studioTodayDateString().slice(0, 4));
   const daysTakenYtd = requests
     .filter(
-      (r) => r.type === 'PTO' && r.status === 'approved' && Number(r.startDate.slice(0, 4)) === currentYear
+      (r) =>
+        r.status === 'approved' &&
+        drawsPaidPtoBalance(r) &&
+        Number(r.startDate.slice(0, 4)) === currentYear
     )
     .reduce((sum, r) => sum + ptoDaysForRequest(r), 0);
 
@@ -81,9 +87,10 @@ export async function buildCrewReport(email: string): Promise<CrewReportData | n
       startDate: member.startDate,
     },
     pto: {
-      balanceDays: member.ptoBalanceDays,
-      entitlementDays: annualLeaveEntitlementDays(member.startDate),
+      balanceDays: member.onProbation ? 0 : member.ptoBalanceDays,
+      entitlementDays: member.onProbation ? 0 : annualLeaveEntitlementDays(member.startDate),
       daysTakenYtd,
+      onProbation: member.onProbation === true,
       requests: requests.slice(0, MAX_REQUESTS_IN_REPORT),
       approvedTimeOff: requests
         .filter((request) => request.type === 'PTO' && request.status === 'approved')

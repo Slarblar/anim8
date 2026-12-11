@@ -128,6 +128,7 @@ export function getDemoPtoBalance() {
     takenDays: 3,
     adjustmentDays: 0,
     updatedAt: new Date().toISOString(),
+    onProbation: false,
   };
 }
 

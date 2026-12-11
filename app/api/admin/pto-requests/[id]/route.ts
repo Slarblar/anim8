@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/auth-guards';
-import { adjustCrewMemberPtoBalance } from '@/lib/crew-directory';
+import { adjustCrewMemberPtoBalance, getCrewMember } from '@/lib/crew-directory';
 import { createPtoCalendarEvent, deleteCalendarEvent } from '@/lib/google-calendar';
-import { normalizeDayPortion } from '@/lib/pto-days';
+import { drawsPaidPtoBalance, normalizeDayPortion } from '@/lib/pto-days';
 import { applyPtoDecision, PtoDecisionError } from '@/lib/pto-decision';
 import {
   adminUpdatePtoRequestFields,
@@ -105,7 +105,7 @@ async function patchAdminEdit(id: string, body: EditBody, _adminEmail: string) {
             err instanceof Error ? err.message : 'Failed to remove the previous calendar event.';
         }
       }
-      if (existing.type === 'PTO') {
+      if (drawsPaidPtoBalance(existing)) {
         const days = ptoDaysForRequest(existing);
         if (days > 0) {
           try {
@@ -117,6 +117,9 @@ async function patchAdminEdit(id: string, body: EditBody, _adminEmail: string) {
       }
     }
 
+    const member = await getCrewMember(existing.employeeEmail);
+    const unpaid =
+      type === 'PTO' && (member ? member.onProbation === true : existing.unpaid === true);
     const dayPortion = type === 'MAKEUP' ? 'full' : normalizeDayPortion(body.dayPortion ?? existing.dayPortion);
     const { request: updated } = await adminUpdatePtoRequestFields({
       id,
@@ -126,6 +129,7 @@ async function patchAdminEdit(id: string, body: EditBody, _adminEmail: string) {
       note: typeof body.note === 'string' ? body.note : existing.note,
       dayPortion,
       lostDate,
+      unpaid,
       calendarEventId: existing.status === 'approved' ? null : undefined,
     });
 
@@ -143,13 +147,14 @@ async function patchAdminEdit(id: string, body: EditBody, _adminEmail: string) {
           note: updated.note,
           dayPortion: updated.dayPortion,
           lostDate: updated.lostDate,
+          unpaid: updated.unpaid === true,
         });
       } catch (err) {
         calendarError =
           err instanceof Error ? err.message : 'Failed to create the updated calendar event.';
       }
 
-      if (updated.type === 'PTO') {
+      if (drawsPaidPtoBalance(updated)) {
         const days = ptoDaysForRequest(updated);
         if (days > 0) {
           try {
@@ -202,7 +207,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
         // Still delete the portal record — dangling calendar can be cleaned up manually.
       }
     }
-    if (existing.status === 'approved' && existing.type === 'PTO') {
+    if (existing.status === 'approved' && drawsPaidPtoBalance(existing)) {
       const days = ptoDaysForRequest(existing);
       if (days > 0) {
         await adjustCrewMemberPtoBalance(existing.employeeEmail, days);

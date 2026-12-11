@@ -37,6 +37,19 @@ export function requestedWorkingDays(
   return full;
 }
 
+/**
+ * Probation time off is stored as a PTO request with `unpaid` set.
+ * It still marks the person out; it does not spend paid leave.
+ */
+export function isUnpaidTimeOff(request: { type: string; unpaid?: boolean | null }): boolean {
+  return request.type === 'PTO' && request.unpaid === true;
+}
+
+/** Approved PTO that should move the paid balance. WFH, make-up, and unpaid leave do not. */
+export function drawsPaidPtoBalance(request: { type: string; unpaid?: boolean | null }): boolean {
+  return request.type === 'PTO' && request.unpaid !== true;
+}
+
 export function normalizeDayPortion(value: unknown): DayPortion {
   return value === 'half' ? 'half' : 'full';
 }

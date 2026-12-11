@@ -36,6 +36,11 @@ export type PtoRequest = {
    */
   lostDate: string | null;
   note: string;
+  /**
+   * Probation time off. Still type PTO (the person is out), but approval
+   * does not deduct paid leave — payroll deducts it from salary instead.
+   */
+  unpaid?: boolean;
   status: PtoRequestStatus;
   calendarEventId?: string;
   createdAt: string;
@@ -73,6 +78,7 @@ function withDefaults(record: PtoRequest): PtoRequest {
     ...record,
     dayPortion: normalizeDayPortion(record.dayPortion),
     lostDate: record.lostDate ?? null,
+    unpaid: record.unpaid === true,
   };
 }
 
@@ -151,6 +157,8 @@ export async function createPtoRequest(input: {
   note: string;
   dayPortion?: DayPortion;
   lostDate?: string | null;
+  /** Set for probation time off so approval does not deduct paid leave. */
+  unpaid?: boolean;
 }): Promise<PtoRequest> {
   const fields = normalizeRequestFields(input);
 
@@ -164,6 +172,7 @@ export async function createPtoRequest(input: {
     dayPortion: fields.dayPortion,
     lostDate: fields.lostDate,
     note: input.note.trim(),
+    unpaid: input.unpaid === true,
     status: 'pending',
     createdAt: new Date().toISOString(),
     decisionToken: genToken(),
@@ -189,6 +198,7 @@ export async function updateAndResubmitPtoRequest(input: {
   note: string;
   dayPortion?: DayPortion;
   lostDate?: string | null;
+  unpaid?: boolean;
 }): Promise<{ previous: PtoRequest; request: PtoRequest }> {
   const existing = await getPtoRequest(input.id);
   if (!existing) throw new Error('Request not found.');
@@ -206,6 +216,7 @@ export async function updateAndResubmitPtoRequest(input: {
     dayPortion: fields.dayPortion,
     lostDate: fields.lostDate,
     note: input.note.trim(),
+    unpaid: typeof input.unpaid === 'boolean' ? input.unpaid : existing.unpaid === true,
     status: 'pending',
     updatedAt: new Date().toISOString(),
     decidedAt: undefined,
@@ -234,6 +245,7 @@ export async function adminUpdatePtoRequestFields(input: {
   note: string;
   dayPortion?: DayPortion;
   lostDate?: string | null;
+  unpaid?: boolean;
   /** When re-syncing an approved request after calendar recreate. */
   calendarEventId?: string | null;
 }): Promise<{ previous: PtoRequest; request: PtoRequest }> {
@@ -256,6 +268,7 @@ export async function adminUpdatePtoRequestFields(input: {
     dayPortion: fields.dayPortion,
     lostDate: fields.lostDate,
     note: input.note.trim(),
+    unpaid: typeof input.unpaid === 'boolean' ? input.unpaid : existing.unpaid === true,
     updatedAt: new Date().toISOString(),
     calendarEventId:
       input.calendarEventId === null

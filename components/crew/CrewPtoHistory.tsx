@@ -69,19 +69,28 @@ function HistoryRow({ request, onDeleted }: { request: PtoRequest; onDeleted: ()
           <HoverTranslate
             en={
               request.type === 'PTO'
-                ? crewT.en.ptoPage.typePto
+                ? request.unpaid
+                  ? crewT.en.ptoPage.typePtoUnpaid
+                  : crewT.en.ptoPage.typePto
                 : request.type === 'WFH'
                   ? crewT.en.ptoPage.typeWfh
                   : crewT.en.ptoPage.typeMakeup
             }
             vn={
               request.type === 'PTO'
-                ? crewT.vn.ptoPage.typePto
+                ? request.unpaid
+                  ? crewT.vn.ptoPage.typePtoUnpaid
+                  : crewT.vn.ptoPage.typePto
                 : request.type === 'WFH'
                   ? crewT.vn.ptoPage.typeWfh
                   : crewT.vn.ptoPage.typeMakeup
             }
           />
+          {request.unpaid ? (
+            <span className="ml-2 text-xs font-normal text-brand-pink">
+              · <HoverTranslate en={crewT.en.ptoPage.unpaidBadge} vn={crewT.vn.ptoPage.unpaidBadge} />
+            </span>
+          ) : null}
           {request.dayPortion === 'half' ? (
             <span className="ml-2 text-xs font-normal text-text-muted">
               ·{' '}

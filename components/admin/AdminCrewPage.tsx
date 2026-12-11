@@ -292,6 +292,7 @@ function AddCrewForm({ onCreated }: { onCreated: () => void }) {
   const [location, setLocation] = useState<CrewLocation>('VN');
   const [employmentType, setEmploymentType] = useState<EmploymentType>('full_time');
   const [weeklyHours, setWeeklyHours] = useState(String(defaultWeeklyHours('full_time')));
+  const [onProbation, setOnProbation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -305,6 +306,7 @@ function AddCrewForm({ onCreated }: { onCreated: () => void }) {
     setLocation('VN');
     setEmploymentType('full_time');
     setWeeklyHours(String(defaultWeeklyHours('full_time')));
+    setOnProbation(false);
     setError(null);
   }, []);
 
@@ -324,7 +326,8 @@ function AddCrewForm({ onCreated }: { onCreated: () => void }) {
             role,
             level,
             startDate: startDate || undefined,
-            initialPtoBalanceDays: initialBalance ? Number(initialBalance) : undefined,
+            initialPtoBalanceDays: onProbation || !initialBalance ? undefined : Number(initialBalance),
+            onProbation: onProbation || undefined,
             location,
             employmentType,
             weeklyContractedHours: weeklyHours ? Number(weeklyHours) : undefined,
@@ -344,7 +347,7 @@ function AddCrewForm({ onCreated }: { onCreated: () => void }) {
         setSubmitting(false);
       }
     },
-    [name, email, role, level, startDate, initialBalance, location, employmentType, weeklyHours, onCreated, resetForm]
+    [name, email, role, level, startDate, initialBalance, location, employmentType, weeklyHours, onProbation, onCreated, resetForm]
   );
 
   return (
@@ -433,11 +436,24 @@ function AddCrewForm({ onCreated }: { onCreated: () => void }) {
                 type="number"
                 step="0.5"
                 className={adminInput}
-                value={initialBalance}
+                value={onProbation ? '' : initialBalance}
                 onChange={(e) => setInitialBalance(e.target.value)}
-                placeholder="0"
+                placeholder={onProbation ? 'None during probation' : '0'}
+                disabled={onProbation}
               />
             </div>
+            <label className="flex items-start gap-2 text-sm text-text-muted sm:col-span-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={onProbation}
+                onChange={(e) => setOnProbation(e.target.checked)}
+              />
+              <span>
+                <span className="font-bold text-white">On probation</span>
+                {' — no paid leave. Time off is unpaid and deducted from salary.'}
+              </span>
+            </label>
             <div>
               <label className={adminLabel} htmlFor="crewLocation">
                 Location
@@ -863,7 +879,13 @@ function CrewRow({
           setError(describeApiError(data, 'Action failed.'));
           return;
         }
-        if (data.accrualBackfill) {
+        if (typeof body.onProbation === 'boolean' && typeof data.accrualBackfill?.balanceDays === 'number') {
+          setSuccess(
+            body.onProbation
+              ? 'Paid leave removed while on probation. They can still request time off — it is unpaid and deducted from salary.'
+              : `Probation ended. Paid leave is ${data.accrualBackfill.balanceDays} day(s) from the handbook.`
+          );
+        } else if (data.accrualBackfill) {
           const { accruedDays, takenDays, balanceDays } = data.accrualBackfill;
           if (typeof accruedDays === 'number' && typeof balanceDays === 'number') {
             const adj = member.ptoAdjustmentDays ?? 0;
@@ -1197,9 +1219,13 @@ function CrewRow({
             <span className="px-1.5 text-white/20" aria-hidden>·</span>
             <span className="font-mono">{weeklyHours}h/wk</span>
             <span className="px-1.5 text-white/20" aria-hidden>·</span>
-            <span className="font-mono text-brand-cyan">
-              {balance} day{balance === 1 ? '' : 's'} PTO
-            </span>
+            {member.onProbation ? (
+              <span className="font-mono text-brand-pink">Probation · unpaid leave</span>
+            ) : (
+              <span className="font-mono text-brand-cyan">
+                {balance} day{balance === 1 ? '' : 's'} PTO
+              </span>
+            )}
             {(attendance.late > 0 || attendance.absent > 0) && (
               <>
                 <span className="px-1.5 text-white/20" aria-hidden>·</span>
@@ -1263,12 +1289,50 @@ function CrewRow({
         aria-hidden={!expanded}
       >
         <div className="admin-collapse-expand-inner space-y-3 border-t border-white/10 pt-5">
+          <div>
+            <p className={adminLabel}>Probation</p>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={member.onProbation === true}
+              aria-label="On probation, no paid leave"
+              disabled={loading}
+              onClick={() => patch({ onProbation: member.onProbation !== true })}
+              className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-text-muted disabled:opacity-50"
+            >
+              <span className={member.onProbation ? undefined : 'text-white'}>Paid leave</span>
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-200 ease-out ${
+                  member.onProbation ? 'border-brand-pink/50 bg-brand-pink/30' : 'border-brand-lime/50 bg-brand-lime/40'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform duration-200 ease-out ${
+                    member.onProbation ? 'translate-x-[1.15rem]' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span className={member.onProbation ? 'text-brand-pink' : undefined}>Probation</span>
+            </button>
+            <p className="mt-1 text-xs text-text-muted">
+              {member.onProbation
+                ? 'No paid days off. They can still request time off; it is unpaid and deducted from salary.'
+                : 'Turn this on while someone is still in probation. It clears their paid leave until probation ends.'}
+            </p>
+          </div>
+
           <p className="text-xs text-text-muted">
-            entitled {entitlement} day(s)/yr · accrued {accruedToDate} day(s) since start
-            {(member.ptoAdjustmentDays ?? 0) !== 0
-              ? ` · manual adj. ${member.ptoAdjustmentDays > 0 ? '+' : ''}${member.ptoAdjustmentDays}`
-              : ''}
-            {member.startDate ? '' : ' (set a start date to accrue)'}
+            {member.onProbation ? (
+              'No paid leave during probation'
+            ) : (
+              <>
+                entitled {entitlement} day(s)/yr · accrued {accruedToDate} day(s) since start
+                {(member.ptoAdjustmentDays ?? 0) !== 0
+                  ? ` · manual adj. ${member.ptoAdjustmentDays > 0 ? '+' : ''}${member.ptoAdjustmentDays}`
+                  : ''}
+                {member.startDate ? '' : ' (set a start date to accrue)'}
+              </>
+            )}
             {` · meetings ${attendance.monthKey}: ${attendance.late} late / ${attendance.absent} absent`}
           </p>
           {error ? <p className={adminAlertError}>{error}</p> : null}
@@ -1376,9 +1440,11 @@ function CrewRow({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={adminBtnGhost} onClick={() => setShowAdjust((v) => !v)}>
-                Adjust PTO
-              </button>
+              {member.onProbation ? null : (
+                <button type="button" className={adminBtnGhost} onClick={() => setShowAdjust((v) => !v)}>
+                  Adjust PTO
+                </button>
+              )}
               <MeetingAttendanceControl
                 label="Late"
                 count={attendance.late}
@@ -1422,7 +1488,7 @@ function CrewRow({
                   setShowLogWfh(false);
                 }}
               >
-                Log PTO date
+                {member.onProbation ? 'Log unpaid time off' : 'Log PTO date'}
               </button>
               <button type="button" className={adminBtnGhost} onClick={() => setEditingStart((v) => !v)}>
                 {member.startDate ? 'Edit start date' : 'Set start date'}
@@ -1515,7 +1581,7 @@ function CrewRow({
                 disabled={loading || !logPtoDate}
                 onClick={submitLogPto}
               >
-                {loading ? 'Logging…' : 'Log & deduct balance'}
+                {loading ? 'Logging…' : member.onProbation ? 'Log unpaid day' : 'Log & deduct balance'}
               </button>
             </div>
           ) : null}

@@ -10,6 +10,7 @@ import {
   setCrewMemberLevel,
   setCrewMemberLocation,
   setCrewMemberManualOut,
+  setCrewMemberOnProbation,
   setCrewMemberReportExempt,
   setCrewMemberRole,
   setCrewMemberStartDate,
@@ -46,6 +47,8 @@ type PatchBody = {
   weeklyContractedHours?: number;
   fixedWfhDays?: WeekdayCode[];
   reportExempt?: boolean;
+  /** Probation: clear paid leave. Time off stays requestable as unpaid. */
+  onProbation?: boolean;
 };
 
 export async function PATCH(req: NextRequest, { params }: { params: { email: string } }) {
@@ -80,6 +83,22 @@ export async function PATCH(req: NextRequest, { params }: { params: { email: str
     Array.isArray(body.fixedWfhDays) &&
     body.fixedWfhDays.every((day) => WEEKDAY_CODES.includes(day));
   const hasReportExempt = typeof body.reportExempt === 'boolean';
+  const hasOnProbation = typeof body.onProbation === 'boolean';
+
+  if (hasAdjustment && body.onProbation !== false) {
+    const current = await getCrewMember(params.email);
+    const staysOnProbation =
+      body.onProbation === true || (body.onProbation === undefined && current?.onProbation === true);
+    if (staysOnProbation) {
+      return NextResponse.json(
+        {
+          error:
+            'Paid leave is off during probation. Time off is unpaid and deducted from salary.',
+        },
+        { status: 400 }
+      );
+    }
+  }
 
   if (
     !hasActive &&
@@ -94,7 +113,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { email: str
     !hasEmploymentType &&
     !hasWeeklyHours &&
     !hasFixedWfhDays &&
-    !hasReportExempt
+    !hasReportExempt &&
+    !hasOnProbation
   ) {
     return NextResponse.json({ error: 'Nothing to update.' }, { status: 400 });
   }
@@ -137,6 +157,21 @@ export async function PATCH(req: NextRequest, { params }: { params: { email: str
         daysGranted: result.balanceDays,
         monthsGranted: result.accruedDays > 0 ? 1 : 0,
       };
+    }
+
+    if (hasOnProbation) {
+      member = await setCrewMemberOnProbation(params.email, body.onProbation as boolean);
+      if (member.startDate || member.onProbation) {
+        const result = await recomputePtoBalanceForMember(params.email);
+        member = result.member;
+        accrualBackfill = {
+          accruedDays: result.accruedDays,
+          takenDays: result.takenDays,
+          balanceDays: result.balanceDays,
+          daysGranted: result.balanceDays,
+          monthsGranted: result.accruedDays > 0 ? 1 : 0,
+        };
+      }
     }
 
     if (hasAdjustment) {

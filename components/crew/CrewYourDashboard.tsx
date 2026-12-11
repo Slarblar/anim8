@@ -21,7 +21,7 @@ import {
   topRating,
 } from './kpi-ui';
 
-type PtoBalance = { balanceDays: number | null; entitlementDays: number | null };
+type PtoBalance = { balanceDays: number | null; entitlementDays: number | null; onProbation?: boolean };
 type KpiResponse = { summary: PersonKPISummary | null; error?: string };
 type MeResponse = { name: string; email: string };
 
@@ -143,6 +143,14 @@ export function CrewYourDashboard() {
                 '—'
               )}
             </p>
+            {balance?.onProbation ? (
+              <p className="mt-1 text-xs text-text-muted">
+                <HoverTranslate
+                  en={crewT.en.dashboard.probationPtoNote}
+                  vn={crewT.vn.dashboard.probationPtoNote}
+                />
+              </p>
+            ) : null}
           </div>
           {/* Glow removed here specifically — keeps this card calm next to the KPI stat cards. */}
           <Link href="/crew/pto/new" className={`${adminBtnPrimary} !shadow-none text-center`}>

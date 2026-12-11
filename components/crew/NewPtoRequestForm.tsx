@@ -34,14 +34,14 @@ type FormInitial = {
 
 const TYPE_OPTIONS: PtoRequestType[] = ['PTO', 'WFH', 'MAKEUP'];
 
-function typeLabelEn(type: PtoRequestType): string {
-  if (type === 'PTO') return crewT.en.ptoPage.typePto;
+function typeLabelEn(type: PtoRequestType, onProbation: boolean): string {
+  if (type === 'PTO') return onProbation ? crewT.en.ptoPage.typePtoUnpaid : crewT.en.ptoPage.typePto;
   if (type === 'WFH') return crewT.en.ptoPage.typeWfh;
   return crewT.en.ptoPage.typeMakeup;
 }
 
-function typeLabelVn(type: PtoRequestType): string {
-  if (type === 'PTO') return crewT.vn.ptoPage.typePto;
+function typeLabelVn(type: PtoRequestType, onProbation: boolean): string {
+  if (type === 'PTO') return onProbation ? crewT.vn.ptoPage.typePtoUnpaid : crewT.vn.ptoPage.typePto;
   if (type === 'WFH') return crewT.vn.ptoPage.typeWfh;
   return crewT.vn.ptoPage.typeMakeup;
 }
@@ -67,11 +67,15 @@ export function NewPtoRequestForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [balanceDays, setBalanceDays] = useState<number | null>(null);
+  const [onProbation, setOnProbation] = useState(false);
 
   useEffect(() => {
     fetch('/api/crew/pto-balance')
       .then((res) => res.json())
-      .then((data: { balanceDays: number | null }) => setBalanceDays(data.balanceDays ?? null))
+      .then((data: { balanceDays: number | null; onProbation?: boolean }) => {
+        setBalanceDays(data.balanceDays ?? null);
+        setOnProbation(data.onProbation === true);
+      })
       .catch(() => setBalanceDays(null));
   }, []);
 
@@ -111,7 +115,10 @@ export function NewPtoRequestForm({
         : 0,
     [type, startDate, effectiveEnd, dayPortion]
   );
-  const overdraft = type === 'PTO' && balanceDays !== null && requestedDays > balanceDays;
+  const unpaidTimeOff = type === 'PTO' && onProbation;
+  const overdraft = unpaidTimeOff
+    ? false
+    : type === 'PTO' && balanceDays !== null && requestedDays > balanceDays;
   const makeupLatePreview =
     type === 'MAKEUP' &&
     !!startDate &&
@@ -194,21 +201,27 @@ export function NewPtoRequestForm({
                   : 'border-white/10 bg-white/[0.03] text-text-muted hover:border-white/25'
               }`}
             >
-              <HoverTranslate en={typeLabelEn(option)} vn={typeLabelVn(option)} />
+              <HoverTranslate en={typeLabelEn(option, onProbation)} vn={typeLabelVn(option, onProbation)} />
             </button>
           ))}
         </div>
         {type === 'PTO' ? (
-          <p className="mt-2 text-xs text-text-muted">
-            {balanceDays !== null ? (
-              <HoverTranslate
-                en={crewT.en.ptoPage.formHaveAvailable(balanceDays)}
-                vn={crewT.vn.ptoPage.formHaveAvailable(balanceDays)}
-              />
-            ) : (
-              <HoverTranslate en={crewT.en.ptoPage.formLoadingBalance} vn={crewT.vn.ptoPage.formLoadingBalance} />
-            )}
-          </p>
+          onProbation ? (
+            <p className="mt-2 rounded-lg border border-brand-pink/30 bg-brand-pink/10 px-3.5 py-2.5 text-xs text-brand-pink">
+              <HoverTranslate en={crewT.en.ptoPage.formUnpaidNotice} vn={crewT.vn.ptoPage.formUnpaidNotice} />
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-text-muted">
+              {balanceDays !== null ? (
+                <HoverTranslate
+                  en={crewT.en.ptoPage.formHaveAvailable(balanceDays)}
+                  vn={crewT.vn.ptoPage.formHaveAvailable(balanceDays)}
+                />
+              ) : (
+                <HoverTranslate en={crewT.en.ptoPage.formLoadingBalance} vn={crewT.vn.ptoPage.formLoadingBalance} />
+              )}
+            </p>
+          )
         ) : null}
         {type === 'MAKEUP' ? (
           <p className="mt-2 rounded-lg border border-brand-cyan/25 bg-brand-cyan/10 px-3.5 py-2.5 text-xs text-brand-cyan">
